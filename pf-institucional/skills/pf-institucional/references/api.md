@@ -1,0 +1,66 @@
+# API pfinst
+
+Unidades em polegadas. Slide 13,333 × 7,5. `box = (x, y, w, h)`.
+`AREA = (1.0, 1.45, 11.48, 5.35)` — área útil dos slides de conteúdo (à direita da onda, abaixo do título, acima do rodapé em y=7,0). Não coloque nada fora dela, exceto `fonte()`.
+
+## Deck
+| Chamada | O que faz |
+|---|---|
+| `Deck(periodo=None, base=None)` | Novo deck do mestre; `periodo='2027.2'` troca o rodapé. `base='x.pptx'` abre deck existente (precisa usar este mestre). |
+| `d.save(caminho, after=None)` | Salva; com `base` + `after=N` os slides novos vão para depois do slide N. Imprime avisos. |
+| `d.avisos` | Lista de avisos acumulados. |
+
+## Slides-base
+| Chamada | Uso |
+|---|---|
+| `d.capa(titulo, sobre='Poli Finance', subtitulo=None, data=None, fundo='mercado')` | Logo branco, sobretítulo + título ladeado por linhas, subtítulo, data/local. |
+| `d.divisor(titulo, sobre=None, fundo='mercado'\|'arquitetura')` | Divisor igual ao Unboarding. `sobre='Poli Finance 2027.1'` → formato em 2 linhas (Geral/Acadêmico/…); sem `sobre` → 1 linha ("O que é o Poli Finance", usa `fundo='arquitetura'`). Título ≤ ~28 caracteres. |
+| `s = d.slide(kicker, titulo, notas=None)` | Slide de conteúdo do mestre (layout "Title and Content"). Retorna o slide. |
+| `d.encerramento(titulo=None, contatos=None, fundo='arquitetura')` | Logo branco central com linhas. `contatos=[('site','polifinance.com.br'), ('linkedin','Poli Finance')]`. |
+| `d.notas(s, texto)` | Notas do apresentador. |
+
+## Componentes (todos recebem o slide `s` primeiro)
+| Chamada | Quando usar |
+|---|---|
+| `subtitulo(s, texto)` | Frase de apoio logo abaixo do título (opcional; então comece os componentes em y≈1,95). |
+| `cards(s, itens, cols=None, box=AREA, tam_titulo=18, tam_texto=14, altura=None)` | 2–8 blocos paralelos. `itens=[dict(icone='missao', titulo='Missão', texto='…')]` ou `numero='33'` no lugar do ícone. Altura automática, centrado no box. |
+| `numeros(s, [(numero, rotulo), …], box=None, tam=40)` | Faixa de 3–5 KPIs; fonte encolhe se o número for largo. Padrão no topo da área com 1,4in de altura. |
+| `lista_icones(s, itens, box=AREA)` | 3–5 linhas ícone + título + texto; ótimo à esquerda com foto à direita (`colunas([1.25, 1])`). |
+| `linha_tempo(s, [dict(data, titulo, texto=None)], box=None)` | 3–6 marcos (história, trajetória do membro, calendário). |
+| `processo(s, [dict(titulo, texto=None)], box=None)` | 3–6 etapas em chevrons (formação, processo seletivo, fluxo de evento). |
+| `organograma(s, [['Board'], ['Presidência','Vice-Presidência'], [...]], box=AREA)` | Estrutura por níveis. |
+| `resultados(s, competicao, [(ano, ['1º','3º']), …], box, logo=None, destaque=None)` | Medalhas por ano. box largo (≥6in) = faixa; use `grade(5, 1, gap=0.12)` para 5 competições num slide. box estreito = bloco. |
+| `equipe(s, [dict(foto, nome, cargo)], cols=None, box=AREA)` | Fotos 3:4 com contorno preto (padrão Board/Senior). Até 5 por linha. |
+| `logos(s, imagens, cols=5, box=AREA)` | Parede de logos; item = caminho ou `(caminho_ou_None, 'Nome')` (sem arquivo vira texto). |
+| `tabela(s, cabecalho, linhas, box=AREA, larguras=None, tam=13)` | Tabela nativa; 1ª coluna em negrito. |
+| `barras(s, categorias, {serie: valores}, box, destaque=None, formato='0', horizontal=False)` | Gráfico nativo preto/cinza; `destaque=i` pinta a barra i de preto. Deixe o box terminar em y ≤ 6,5 se usar `fonte`. |
+| `destaque(s, texto, box, tam=20, autor=None)` | Caixa preta com frase/citação em branco itálico. |
+| `foto_legenda(s, caminho, box, legenda=None)` | Foto com contorno e legenda. |
+| `imagem(s, caminho, box, borda=True, modo='cobrir'\|'conter')` | Imagem genérica; sem arquivo → placeholder. |
+| `bullets(s, itens, box=AREA, tam=16)` / `texto(s, box, conteudo, tam=14, …)` | Texto livre; `**trecho**` vira negrito. |
+| `fonte(s, texto)` | Nota de fonte em y=6,72. |
+| `icone_circulo(s, nome, x, y, d=0.6)` / `retangulo` / `linha` | Primitivas para diagramas manuais. |
+
+## Helpers
+- `grade(n, cols, box=AREA, gap=0.3)` → lista de boxes. `colunas([1, 1.4], box=AREA, gap=0.4)` → colunas por peso.
+- `icone(nome, branco=False)` → caminho do PNG. `ICONES` → nomes disponíveis:
+  academico, alvo, analise, asset, certificado, check, clube, competicoes, contabilidade, conversa, crescimento, curso, dinheiro, email, escola, estrategia, estrela, eventos, excel, extras, ferramenta, financas, foguete, fundacao, globo, ib, ideia, instagram, investimento, linkedin, livro, mapa, matematica, medalha, missao, mulheres, mundo, palestra, parceria, pe, pessoa, pessoas, recrutamento, rede, relogio, research, seta, site, valores, valuation, visao.
+- Cores: `PRETO, GRAFITE, TEXTO, CINZA, CINZA_MEDIO, CINZA_CLARO, FUNDO, BRANCO`. Fontes: `FONTE='Tenorite'`, `FONTE_DIV='Montserrat'`.
+
+## Exemplo mínimo
+```python
+import sys; sys.path.insert(0, '<skill>/scripts')
+from pfinst import *
+d = Deck(periodo='2027.1')
+d.capa('Proposta de Parceria', sobre='Poli Finance', subtitulo='Finance Talk 2027', data='São Paulo · Março de 2027')
+d.divisor('O que é o Poli Finance', fundo='arquitetura')
+s = d.slide('O que é o Poli Finance', 'Liga de Mercado Financeiro da Poli-USP')
+d.cards(s, [dict(icone='fundacao', titulo='Fundação', texto='…'), dict(icone='missao', titulo='Missão', texto='…')])
+s = d.slide('Competições', 'Pódio recorrente nas maiores competições')
+comp = [('CFA Institute Research Challenge', [(2018, ['1º']), (2019, ['1º']), (2021, ['1º']), (2022, ['1º'])]),
+        ('LTS Challenge', [(2024, ['1º', '2º']), (2025, ['1º'])])]
+for (nome, res), b in zip(comp, grade(5, 1, gap=0.12)):
+    d.resultados(s, nome, res, b)
+d.encerramento('Obrigado!', contatos=[('site', 'polifinance.com.br')])
+d.save('PF_Parceria_Finance_Talk.pptx')
+```

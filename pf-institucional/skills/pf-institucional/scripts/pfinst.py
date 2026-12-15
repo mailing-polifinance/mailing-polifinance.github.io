@@ -1,0 +1,804 @@
+"""pfinst — slides institucionais do Poli Finance no mestre oficial (Unboarding 2027.1).
+
+Uso:
+    import sys; sys.path.insert(0, '<pasta da skill>/scripts')
+    from pfinst import *
+    d = Deck(periodo='2027.1')                  # deck novo a partir do mestre
+    d.capa('Apresentação Institucional', sobre='Poli Finance', subtitulo='...', data='Dezembro 2026')
+    d.divisor('O que é o Poli Finance')
+    s = d.slide('O que é o Poli Finance', 'Liga de Mercado Financeiro da Poli-USP')
+    d.cards(s, [dict(icone='fundacao', titulo='Fundação', texto='...'), ...])
+    d.save('saida.pptx')
+
+Deck em andamento:  d = Deck(base='deck_do_usuario.pptx'); ...; d.save('deck_v2.pptx', after=N)
+"""
+import copy
+import os
+import re
+import warnings
+
+from lxml import etree
+from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.dml.color import RGBColor
+from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.util import Emu, Inches, Pt
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+ASSETS = os.path.normpath(os.path.join(AQUI, '..', 'assets'))
+MASTER = os.path.join(ASSETS, 'PF_Institucional_Master.pptx')
+
+# ---------------------------------------------------------------- identidade
+PRETO = '000000'
+GRAFITE = '262626'
+TEXTO = '404040'        # corpo de texto secundário
+CINZA = '7F7F7F'        # = kicker do mestre (tx1 50%)
+CINZA_MEDIO = 'BFBFBF'
+CINZA_CLARO = 'D9D9D9'
+FUNDO = 'F2F2F2'        # preenchimento de cards
+BRANCO = 'FFFFFF'
+
+FONTE = 'Tenorite'      # corpo / títulos dos slides de conteúdo (definida no mestre)
+FONTE_DIV = 'Montserrat'  # capa, divisores e encerramento (igual às imagens originais)
+
+SLIDE_W, SLIDE_H = 13.333, 7.5
+# área útil dos slides de conteúdo (à direita da onda, abaixo do título, acima do rodapé)
+AREA = (1.0, 1.45, 11.48, 5.35)  # x, y, w, h em polegadas
+LINHA_DIV_Y = 3.60               # altura das linhas dos divisores
+
+FUNDOS = {
+    'mercado': os.path.join(ASSETS, 'fundo_mercado.jpg'),        # prédio + gráfico de candles
+    'arquitetura': os.path.join(ASSETS, 'fundo_arquitetura.jpg'),  # prédio + curvas arquitetônicas
+}
+LOGO_PRETO = os.path.join(ASSETS, 'logo_preto.png')
+LOGO_BRANCO = os.path.join(ASSETS, 'logo_branco.png')
+LOGO_RATIO = 224 / 460
+
+__all__ = ['Deck', 'icone', 'ICONES', 'AREA', 'PRETO', 'GRAFITE', 'TEXTO', 'CINZA', 'CINZA_MEDIO',
+           'CINZA_CLARO', 'FUNDO', 'BRANCO', 'FONTE', 'FONTE_DIV', 'grade', 'colunas']
+
+
+def _rgb(h):
+    return RGBColor.from_string(h)
+
+
+def icone(nome, branco=False):
+    """Caminho do ícone PNG (monocromático) do kit. Lista em ICONES."""
+    p = os.path.join(ASSETS, 'icons', f"{nome}{'_branco' if branco else ''}.png")
+    if not os.path.exists(p):
+        raise ValueError(f"ícone '{nome}' não existe. Disponíveis: {', '.join(ICONES)}")
+    return p
+
+
+ICONES = sorted(f[:-4] for f in os.listdir(os.path.join(ASSETS, 'icons')) if not f.endswith('_branco.png'))
+
+
+def grade(n, cols, box=AREA, gap=0.3, row_gap=None):
+    """Divide box em n células (cols colunas). Retorna lista de (x, y, w, h)."""
+    x, y, w, h = box
+    rows = (n + cols - 1) // cols
+    rg = gap if row_gap is None else row_gap
+    cw = (w - gap * (cols - 1)) / cols
+    ch = (h - rg * (rows - 1)) / rows
+    return [(x + (i % cols) * (cw + gap), y + (i // cols) * (ch + rg), cw, ch) for i in range(n)]
+
+
+def colunas(pesos, box=AREA, gap=0.4):
+    """Divide box horizontalmente segundo pesos, ex.: colunas([1, 1.4])."""
+    x, y, w, h = box
+    tot = sum(pesos)
+    livre = w - gap * (len(pesos) - 1)
+    out, cx = [], x
+    for p in pesos:
+        cw = livre * p / tot
+        out.append((cx, y, cw, h))
+        cx += cw + gap
+    return out
+
+
+# ---------------------------------------------------------------- medição de texto
+_FONT_CACHE = {}
+
+
+def _largura(texto, pt, bold=False, fonte=FONTE):
+    """Largura estimada em polegadas. Montserrat é medida com a fonte embarcada; Tenorite por heurística."""
+    if fonte == FONTE_DIV:
+        try:
+            from PIL import ImageFont
+            key = bold
+            if key not in _FONT_CACHE:
+                f = os.path.join(ASSETS, 'fonts', 'Montserrat-Bold.ttf' if bold else 'Montserrat-Regular.ttf')
+                _FONT_CACHE[key] = ImageFont.truetype(f, 1000)
+            return _FONT_CACHE[key].getlength(texto) / 1000 * pt / 72
+        except Exception:
+            pass
+    fator = 0.53 if bold else 0.50
+    return len(texto) * pt * fator / 72
+
+
+def _cabe(texto, pt, w, h, bold=False, entrelinha=1.15):
+    """True se o texto (aprox.) cabe na caixa w x h (polegadas)."""
+    if not texto:
+        return True
+    linhas = 0
+    for par in str(texto).split('\n'):
+        larg = _largura(re.sub(r'\*\*', '', par), pt, bold)
+        linhas += max(1, int(larg / max(w - 0.05, 0.1)) + (1 if larg % max(w - 0.05, 0.1) > 0 else 0)) if par else 1
+    return linhas * pt * entrelinha / 72 <= h + 0.02
+
+
+class Deck:
+    def __init__(self, periodo=None, base=None):
+        """periodo: troca o '2027.1' do rodapé do mestre (ex.: '2027.2'). base: .pptx em andamento."""
+        self.prs = Presentation(base or MASTER)
+        self._n_inicial = len(self.prs.slides)
+        self.avisos = []
+        self._lay_conteudo = self._layout('Title and Content')
+        self._lay_branco = self._layout('Blank')
+        if periodo:
+            self._trocar_periodo(periodo)
+
+    # ------------------------------------------------------------ infraestrutura
+    def _layout(self, nome):
+        for lay in self.prs.slide_layouts:
+            if lay.name == nome:
+                return lay
+        raise ValueError(f"layout '{nome}' não encontrado: o .pptx não usa o mestre PF Institucional")
+
+    def _trocar_periodo(self, periodo):
+        for master in self.prs.slide_masters:
+            for shp in master.shapes:
+                if shp.has_text_frame:
+                    for p in shp.text_frame.paragraphs:
+                        for r in p.runs:
+                            if r.text.startswith('Poli Finance '):
+                                r.text = f'Poli Finance {periodo} '
+
+    def _aviso(self, msg):
+        self.avisos.append(msg)
+        warnings.warn(msg)
+
+    def _novo(self, layout):
+        return self.prs.slides.add_slide(layout)
+
+    # ------------------------------------------------------------ primitivas
+    def texto(self, s, box, conteudo, tam=14, cor=TEXTO, negrito=False, italico=False, alinhar='l',
+              ancora='t', fonte=FONTE, entrelinha=1.1, espaco=4, bullets=False, nome=None, checar=True):
+        """Caixa de texto. conteudo: str (\\n separa parágrafos; **trecho** vira negrito) ou lista de str.
+        bullets=True põe marcador '•' em cada parágrafo."""
+        x, y, w, h = box
+        pars = conteudo if isinstance(conteudo, (list, tuple)) else str(conteudo).split('\n')
+        tb = s.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+        if nome:
+            tb.name = nome
+        tf = tb.text_frame
+        tf.word_wrap = True
+        for m in ('margin_left', 'margin_right', 'margin_top', 'margin_bottom'):
+            setattr(tf, m, 0)
+        tf.vertical_anchor = {'t': MSO_ANCHOR.TOP, 'm': MSO_ANCHOR.MIDDLE, 'b': MSO_ANCHOR.BOTTOM}[ancora]
+        for i, par in enumerate(pars):
+            p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+            p.alignment = {'l': PP_ALIGN.LEFT, 'c': PP_ALIGN.CENTER, 'r': PP_ALIGN.RIGHT}[alinhar]
+            p.line_spacing = entrelinha
+            if i:
+                p.space_before = Pt(espaco)
+            if bullets:
+                self._bullet(p, tam)
+            partes = re.split(r'(\*\*.+?\*\*)', str(par))
+            for parte in partes:
+                if not parte:
+                    continue
+                b = parte.startswith('**') and parte.endswith('**')
+                r = p.add_run()
+                r.text = parte[2:-2] if b else parte
+                f = r.font
+                f.size = Pt(tam)
+                f.name = fonte
+                f.bold = negrito or b
+                f.italic = italico
+                f.color.rgb = _rgb(PRETO if (b and cor == TEXTO) else cor)
+        if checar:
+            alvo_w = w - (0.25 if bullets else 0)
+            if not _cabe('\n'.join(map(str, pars)), tam, alvo_w, h, negrito):
+                self._aviso(f"AVISO texto pode estourar ({w:.2f}x{h:.2f}in, {tam}pt): '{str(pars[0])[:50]}…'")
+        return tb
+
+    @staticmethod
+    def _bullet(p, tam):
+        pPr = p._p.get_or_add_pPr()
+        pPr.set('marL', str(int(Emu(Inches(0.22)))))
+        pPr.set('indent', str(-int(Emu(Inches(0.22)))))
+        for tag in ('a:buFont', 'a:buChar', 'a:buNone'):
+            for el in pPr.findall(qn(tag)):
+                pPr.remove(el)
+        buf = etree.SubElement(pPr, qn('a:buFont'))
+        buf.set('typeface', 'Arial')
+        buc = etree.SubElement(pPr, qn('a:buChar'))
+        buc.set('char', '•')
+
+    def retangulo(self, s, box, preenchimento=FUNDO, borda=None, espessura=0.75, forma=MSO_SHAPE.RECTANGLE, nome=None):
+        x, y, w, h = box
+        r = s.shapes.add_shape(forma, Inches(x), Inches(y), Inches(w), Inches(h))
+        if nome:
+            r.name = nome
+        if preenchimento:
+            r.fill.solid()
+            r.fill.fore_color.rgb = _rgb(preenchimento)
+        else:
+            r.fill.background()
+        if borda:
+            r.line.color.rgb = _rgb(borda)
+            r.line.width = Pt(espessura)
+        else:
+            r.line.fill.background()
+        r.shadow.inherit = False
+        if r.has_text_frame:
+            r.text_frame.text = ''
+        return r
+
+    def linha(self, s, x1, y1, x2, y2, cor=PRETO, espessura=1.5, tracejada=False):
+        c = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y1), Inches(x2), Inches(y2))
+        c.line.color.rgb = _rgb(cor)
+        c.line.width = Pt(espessura)
+        if tracejada:
+            c.line.dash_style = 4  # dash
+        return c
+
+    def imagem(self, s, caminho, box, borda=True, modo='cobrir', nome=None):
+        """Imagem dentro de box. modo='cobrir' (recorta p/ preencher) ou 'conter' (encaixa inteira).
+        borda=True: contorno preto fino, como as fotos do mestre. Sem arquivo → placeholder cinza."""
+        x, y, w, h = box
+        if not caminho or not os.path.exists(caminho):
+            r = self.retangulo(s, box, preenchimento=FUNDO, borda=CINZA_MEDIO, espessura=0.75)
+            r.name = nome or 'PLACEHOLDER imagem'
+            self.texto(s, box, f"[{os.path.basename(caminho) if caminho else 'imagem'}]", tam=11, cor=CINZA,
+                       alinhar='c', ancora='m', checar=False)
+            self._aviso(f"placeholder de imagem: {caminho}")
+            return r
+        from PIL import Image
+        with Image.open(caminho) as im:
+            iw, ih = im.size
+        if modo == 'conter':
+            esc = min(w / iw, h / ih)
+            pw, ph = iw * esc, ih * esc
+            pic = s.shapes.add_picture(caminho, Inches(x + (w - pw) / 2), Inches(y + (h - ph) / 2), Inches(pw), Inches(ph))
+        else:
+            pic = s.shapes.add_picture(caminho, Inches(x), Inches(y), Inches(w), Inches(h))
+            ri, rb = iw / ih, w / h
+            if ri > rb:   # imagem mais larga: corta laterais
+                c = (1 - rb / ri) / 2
+                pic.crop_left = pic.crop_right = c
+            else:         # mais alta: corta em cima/baixo (favorece o topo p/ rostos)
+                c = (1 - ri / rb)
+                pic.crop_top, pic.crop_bottom = c * 0.25, c * 0.75
+        if borda:
+            pic.line.color.rgb = _rgb(PRETO)
+            pic.line.width = Pt(0.75)
+        if nome:
+            pic.name = nome
+        return pic
+
+    def icone_circulo(self, s, nome, x, y, d=0.6, invertido=False):
+        """Ícone branco em círculo preto (ou preto em círculo cinza-claro se invertido)."""
+        self.retangulo(s, (x, y, d, d), preenchimento=FUNDO if invertido else PRETO, forma=MSO_SHAPE.OVAL)
+        m = d * 0.24
+        s.shapes.add_picture(icone(nome, branco=not invertido), Inches(x + m), Inches(y + m), Inches(d - 2 * m), Inches(d - 2 * m))
+
+    def _linha_gradiente(self, s, x1, x2, y, cor='FFFFFF', espessura=1.75, lado='ambos'):
+        """Linha fina com pontas esmaecidas (as linhas que ladeiam os títulos dos divisores)."""
+        c = self.linha(s, x1, y, x2, y, cor=cor, espessura=espessura)
+        ln = c.line._get_or_add_ln()
+        for el in ln.findall(qn('a:solidFill')):
+            ln.remove(el)
+        grad = etree.Element(qn('a:gradFill'))
+        lst = etree.SubElement(grad, qn('a:gsLst'))
+        paradas = {'ambos': [(0, 0), (30, 100), (70, 100), (100, 0)],
+                   'esquerda': [(0, 0), (35, 100), (100, 100)],
+                   'direita': [(0, 100), (65, 100), (100, 0)]}[lado]
+        for pos, alpha in paradas:
+            gs = etree.SubElement(lst, qn('a:gs'))
+            gs.set('pos', str(pos * 1000))
+            clr = etree.SubElement(gs, qn('a:srgbClr'))
+            clr.set('val', cor)
+            a = etree.SubElement(clr, qn('a:alpha'))
+            a.set('val', str(alpha * 1000))
+        lin = etree.SubElement(grad, qn('a:lin'))
+        lin.set('ang', '0')
+        lin.set('scaled', '0')
+        ln.insert(0, grad)
+        return c
+
+    def notas(self, s, texto):
+        s.notes_slide.notes_text_frame.text = texto
+
+    # ------------------------------------------------------------ slides-base
+    def _fundo_escuro(self, fundo):
+        s = self._novo(self._lay_branco)
+        caminho = FUNDOS.get(fundo, fundo)
+        s.shapes.add_picture(caminho, 0, 0, self.prs.slide_width, self.prs.slide_height).name = 'Fundo'
+        return s
+
+    def _titulo_com_linhas(self, s, titulo, y_linha=LINHA_DIV_Y, tam=40, sobre=None, tam_sobre=28):
+        larg = _largura(titulo, tam, fonte=FONTE_DIV)
+        if larg > 9.5:
+            self._aviso(f"AVISO título de divisor longo demais ({larg:.1f}in): '{titulo}' — encurte")
+        h = tam * 1.25 / 72
+        self.texto(s, (0.8, y_linha - h / 2 - 0.05, SLIDE_W - 1.6, h), titulo, tam=tam, cor=BRANCO, alinhar='c',
+                   ancora='m', fonte=FONTE_DIV, entrelinha=1.0, checar=False, nome='Título')
+        if sobre:
+            hs = tam_sobre * 1.25 / 72
+            self.texto(s, (0.8, y_linha - h / 2 - hs - 0.02, SLIDE_W - 1.6, hs), sobre, tam=tam_sobre, cor=BRANCO,
+                       alinhar='c', ancora='b', fonte=FONTE_DIV, entrelinha=1.0, checar=False, nome='Sobretítulo')
+        cx = SLIDE_W / 2
+        gap = 0.4
+        esq_fim = cx - larg / 2 - gap
+        dir_ini = cx + larg / 2 + gap
+        if esq_fim - 0.8 > 0.6:
+            self._linha_gradiente(s, 0.8, esq_fim, y_linha + 0.02, lado='esquerda')
+            self._linha_gradiente(s, dir_ini, SLIDE_W - 0.8, y_linha + 0.02, lado='direita')
+
+    def divisor(self, titulo, sobre=None, fundo='mercado', notas=None):
+        """Divisor de seção: fundo escuro, título branco Montserrat ladeado por duas linhas.
+        sobre='Poli Finance 2027.1' reproduz o formato em duas linhas do Unboarding."""
+        s = self._fundo_escuro(fundo)
+        self._titulo_com_linhas(s, titulo, sobre=sobre)
+        if notas:
+            self.notas(s, notas)
+        return s
+
+    def capa(self, titulo, sobre='Poli Finance', subtitulo=None, data=None, fundo='mercado', notas=None):
+        """Capa: logo branco no topo, título com linhas, subtítulo e data/local."""
+        s = self._fundo_escuro(fundo)
+        lw = 2.9
+        s.shapes.add_picture(LOGO_BRANCO, Inches((SLIDE_W - lw) / 2), Inches(0.95), Inches(lw), Inches(lw * LOGO_RATIO)).name = 'Logo'
+        self._titulo_com_linhas(s, titulo, y_linha=3.85, tam=40, sobre=sobre)
+        if subtitulo:
+            self.texto(s, (1.5, 4.5, SLIDE_W - 3.0, 0.9), subtitulo, tam=18, cor=CINZA_MEDIO, alinhar='c',
+                       fonte=FONTE_DIV, nome='Subtítulo')
+        if data:
+            self.texto(s, (1.5, 6.55, SLIDE_W - 3.0, 0.4), data, tam=12, cor=CINZA_MEDIO, alinhar='c',
+                       fonte=FONTE_DIV, nome='Data')
+        if notas:
+            self.notas(s, notas)
+        return s
+
+    def encerramento(self, titulo=None, contatos=None, fundo='arquitetura', notas=None):
+        """Encerramento: logo branco central ladeado pelas linhas; opcionalmente 'Obrigado' e contatos.
+        contatos: lista de (icone, texto), ex.: [('site','polifinance.com.br'), ('instagram','@polifinance')]."""
+        s = self._fundo_escuro(fundo)
+        lw = 3.6
+        lh = lw * LOGO_RATIO
+        y_logo = 2.55 if (titulo or contatos) else LINHA_DIV_Y - lh / 2
+        s.shapes.add_picture(LOGO_BRANCO, Inches((SLIDE_W - lw) / 2), Inches(y_logo), Inches(lw), Inches(lh)).name = 'Logo'
+        yl = y_logo + lh / 2
+        self._linha_gradiente(s, 0.8, (SLIDE_W - lw) / 2 - 0.4, yl, lado='esquerda')
+        self._linha_gradiente(s, (SLIDE_W + lw) / 2 + 0.4, SLIDE_W - 0.8, yl, lado='direita')
+        if titulo:
+            self.texto(s, (1.5, y_logo + lh + 0.35, SLIDE_W - 3.0, 0.6), titulo, tam=28, cor=BRANCO, alinhar='c',
+                       fonte=FONTE_DIV, checar=False)
+        if contatos:
+            n = len(contatos)
+            larg = 3.2
+            x0 = (SLIDE_W - n * larg) / 2
+            for i, (ic, txt) in enumerate(contatos):
+                cx = x0 + i * larg
+                s.shapes.add_picture(icone(ic, branco=True), Inches(cx + 0.1), Inches(6.12), Inches(0.26), Inches(0.26))
+                self.texto(s, (cx + 0.46, 6.08, larg - 0.5, 0.34), txt, tam=12, cor=BRANCO, ancora='m',
+                           fonte=FONTE_DIV, checar=False)
+        if notas:
+            self.notas(s, notas)
+        return s
+
+    def slide(self, kicker, titulo, notas=None):
+        """Slide de conteúdo do mestre: kicker cinza itálico (seção) + título em negrito com a barra vertical,
+        logo no canto, onda à esquerda e rodapé 'Poli Finance <período> | Acadêmico | Research | Financeiro'."""
+        s = self._novo(self._lay_conteudo)
+        for ph in list(s.placeholders):
+            idx = ph.placeholder_format.idx
+            if idx == 0:
+                ph.text_frame.text = kicker
+            elif idx == 13:
+                ph.text_frame.text = titulo
+            else:
+                ph._element.getparent().remove(ph._element)
+        if _largura(titulo, 32, bold=True) > 9.5:
+            self._aviso(f"AVISO título longo (>1 linha a 32pt): '{titulo}' — encurte")
+        if notas:
+            self.notas(s, notas)
+        return s
+
+    # ------------------------------------------------------------ componentes de conteúdo
+    def subtitulo(self, s, texto, box=None, tam=16):
+        """Linha de apoio logo abaixo do título (frase-resumo do slide)."""
+        box = box or (AREA[0], AREA[1] - 0.05, AREA[2], 0.4)
+        return self.texto(s, box, texto, tam=tam, cor=TEXTO, nome='Subtítulo')
+
+    def bullets(self, s, itens, box=AREA, tam=16, cor=TEXTO):
+        return self.texto(s, box, list(itens), tam=tam, cor=cor, bullets=True, espaco=8, entrelinha=1.1)
+
+    def cards(self, s, itens, cols=None, box=AREA, gap=0.3, tam_titulo=18, tam_texto=14, altura=None):
+        """Cards em grade (fundo cinza-claro). itens: dict(titulo, texto=None, icone=None, numero=None).
+        Ícone branco em círculo preto no topo, ou um número grande se 'numero'. A altura segue o conteúdo
+        (mín. 45% da área) e o bloco fica centrado verticalmente em box; altura= força um valor."""
+        n = len(itens)
+        cols = cols or (n if n <= 4 else (3 if n in (5, 6, 9) else 4))
+        rows = (n + cols - 1) // cols
+        x, y, w, h = box
+        cw = (w - gap * (cols - 1)) / cols
+        pad = 0.28
+        iw = cw - 2 * pad
+
+        def linhas(txt, tam, bold=False):
+            if not txt:
+                return 0
+            return sum(max(1, -(-_largura(par, tam, bold) // iw)) for par in str(txt).split('\n'))
+
+        def topo(it):
+            return 0.85 if it.get('icone') else (0.75 if it.get('numero') else 0)
+
+        precisa = max(pad + topo(it) + linhas(it['titulo'], tam_titulo, True) * tam_titulo * 1.2 / 72 + 0.1
+                      + linhas(it.get('texto'), tam_texto) * tam_texto * 1.25 / 72 + pad for it in itens)
+        ch = altura or min((h - gap * (rows - 1)) / rows, max(precisa + 0.35, (h - gap * (rows - 1)) / rows * 0.45))
+        tot = rows * ch + (rows - 1) * gap
+        y0 = y + (h - tot) / 2 if altura is None else y
+        for i, it in enumerate(itens):
+            r, c = divmod(i, cols)
+            cx, cy0 = x + c * (cw + gap), y0 + r * (ch + gap)
+            self.retangulo(s, (cx, cy0, cw, ch), preenchimento=FUNDO)
+            cy = cy0 + pad
+            if it.get('icone'):
+                self.icone_circulo(s, it['icone'], cx + pad, cy, 0.62)
+            elif it.get('numero'):
+                self.texto(s, (cx + pad, cy - 0.05, iw, 0.65), str(it['numero']), tam=36, negrito=True, cor=PRETO, checar=False)
+            cy += topo(it)
+            th = linhas(it['titulo'], tam_titulo, True) * tam_titulo * 1.2 / 72
+            self.texto(s, (cx + pad, cy, iw, th + 0.05), it['titulo'], tam=tam_titulo, negrito=True, cor=PRETO, checar=False)
+            cy += th + 0.1
+            if it.get('texto'):
+                self.texto(s, (cx + pad, cy, iw, cy0 + ch - cy - pad + 0.1), it['texto'], tam=tam_texto)
+
+    def lista_icones(self, s, itens, box=AREA, tam_titulo=16, tam_texto=13, d=0.55):
+        """Linhas com ícone em círculo + título + texto. itens: dict(icone, titulo, texto)."""
+        x, y, w, h = box
+        n = len(itens)
+        rh = h / n
+        for i, it in enumerate(itens):
+            ry = y + i * rh
+            self.icone_circulo(s, it['icone'], x, ry + 0.05, d)
+            tx = x + d + 0.3
+            self.texto(s, (tx, ry, w - (tx - x), 0.34), it['titulo'], tam=tam_titulo, negrito=True, cor=PRETO)
+            if it.get('texto'):
+                self.texto(s, (tx, ry + 0.38, w - (tx - x), rh - 0.45), it['texto'], tam=tam_texto)
+            if i < n - 1:
+                self.linha(s, tx, ry + rh - 0.06, x + w, ry + rh - 0.06, cor=CINZA_CLARO, espessura=0.75)
+
+    def numeros(self, s, itens, box=None, tam=40):
+        """Faixa de números-chave. itens: (numero, rotulo). Separadores verticais finos."""
+        box = box or (AREA[0], AREA[1], AREA[2], 1.4)
+        x, y, w, h = box
+        n = len(itens)
+        cw = w / n
+        tam = min([tam] + [int(tam * (cw - 0.3) / max(_largura(str(nm), tam, True), 0.01)) for nm, _ in itens])
+        for i, (num, rot) in enumerate(itens):
+            cx = x + i * cw
+            self.texto(s, (cx + 0.15, y, cw - 0.3, tam * 1.25 / 72), str(num), tam=tam, negrito=True, cor=PRETO,
+                       alinhar='c', checar=False)
+            self.texto(s, (cx + 0.15, y + tam * 1.25 / 72 + 0.05, cw - 0.3, h - tam * 1.25 / 72 - 0.05), rot, tam=13,
+                       cor=TEXTO, alinhar='c')
+            if i:
+                self.linha(s, cx, y + 0.1, cx, y + h - 0.1, cor=CINZA_CLARO, espessura=1)
+
+    def linha_tempo(self, s, marcos, box=None, tam_texto=13):
+        """Linha do tempo horizontal. marcos: dict(data, titulo, texto=None)."""
+        box = box or (AREA[0], AREA[1] + 0.9, AREA[2], 3.4)
+        x, y, w, h = box
+        n = len(marcos)
+        ly = y + 0.95
+        self.linha(s, x, ly, x + w, ly, cor=PRETO, espessura=1.5)
+        cw = w / n
+        for i, m in enumerate(marcos):
+            cx = x + i * cw + cw / 2
+            d = 0.24
+            self.retangulo(s, (cx - d / 2, ly - d / 2, d, d), preenchimento=PRETO, forma=MSO_SHAPE.OVAL)
+            self.texto(s, (cx - cw / 2 + 0.1, y, cw - 0.2, 0.5), m['data'], tam=20, negrito=True, cor=PRETO,
+                       alinhar='c', ancora='b')
+            self.texto(s, (cx - cw / 2 + 0.1, ly + 0.3, cw - 0.2, 0.5), m['titulo'], tam=14, negrito=True,
+                       cor=PRETO, alinhar='c')
+            if m.get('texto'):
+                self.texto(s, (cx - cw / 2 + 0.1, ly + 0.85, cw - 0.2, y + h - ly - 0.85), m['texto'],
+                           tam=tam_texto, alinhar='c')
+
+    def processo(self, s, etapas, box=None):
+        """Fluxo em etapas (chevrons pretos/cinza). etapas: dict(titulo, texto=None)."""
+        box = box or (AREA[0], AREA[1] + 1.3, AREA[2], 2.4)
+        x, y, w, h = box
+        n = len(etapas)
+        cw = w / n
+        for i, e in enumerate(etapas):
+            forma = MSO_SHAPE.PENTAGON if i == 0 else MSO_SHAPE.CHEVRON
+            cor = PRETO if i % 2 == 0 else GRAFITE
+            r = self.retangulo(s, (x + i * cw, y, cw + 0.12, 0.8), preenchimento=cor, forma=forma)
+            self.texto(s, (x + i * cw + 0.35, y, cw - 0.5, 0.8), e['titulo'], tam=14, negrito=True, cor=BRANCO,
+                       alinhar='c', ancora='m')
+            if e.get('texto'):
+                self.texto(s, (x + i * cw + 0.15, y + 1.0, cw - 0.3, h - 1.0), e['texto'], tam=12, alinhar='c')
+
+    def equipe(self, s, pessoas, cols=None, box=AREA, foto_h=None, tam_nome=12):
+        """Grade de fotos 3:4 com contorno preto (padrão Board/Senior do mestre), nome e cargo.
+        pessoas: dict(foto, nome, cargo=None)."""
+        n = len(pessoas)
+        cols = cols or min(n, 5)
+        rows = (n + cols - 1) // cols
+        x, y, w, h = box
+        legenda = 0.55
+        fh = foto_h or min((h - (rows - 1) * 0.25) / rows - legenda, 2.55)
+        fw = fh * 0.75
+        gap_x = min(0.45, (w - cols * fw) / max(cols - 1, 1)) if cols > 1 else 0
+        total_w = cols * fw + (cols - 1) * gap_x
+        x0 = x + (w - total_w) / 2
+        for i, p in enumerate(pessoas):
+            r, c = divmod(i, cols)
+            na_linha = min(cols, n - r * cols)
+            off = (cols - na_linha) * (fw + gap_x) / 2
+            px = x0 + off + c * (fw + gap_x)
+            py = y + r * (fh + legenda + 0.25)
+            self.imagem(s, p.get('foto'), (px, py, fw, fh), borda=True)
+            self.texto(s, (px - 0.15, py + fh + 0.06, fw + 0.3, 0.25), p['nome'], tam=tam_nome, negrito=True,
+                       cor=PRETO, alinhar='c', checar=False)
+            if p.get('cargo'):
+                self.texto(s, (px - 0.15, py + fh + 0.3, fw + 0.3, 0.25), p['cargo'], tam=tam_nome - 1, cor=CINZA,
+                           alinhar='c', italico=True, checar=False)
+
+    def logos(self, s, imagens, cols=5, box=AREA, gap=0.25, moldura=True):
+        """Parede de logos (parceiros, empresas). imagens: caminhos; ou (caminho, nome) — sem arquivo vira texto."""
+        for item, (x, y, w, h) in zip(imagens, grade(len(imagens), cols, box, gap)):
+            caminho, nome = (item if isinstance(item, (tuple, list)) else (item, None))
+            if moldura:
+                self.retangulo(s, (x, y, w, h), preenchimento=BRANCO, borda=CINZA_CLARO, espessura=0.75)
+            if caminho and os.path.exists(caminho):
+                self.imagem(s, caminho, (x + 0.15 * w, y + 0.18 * h, 0.7 * w, 0.64 * h), borda=False, modo='conter')
+            else:
+                self.texto(s, (x + 0.1, y, w - 0.2, h), nome or os.path.basename(str(caminho)), tam=14, negrito=True,
+                           cor=GRAFITE, alinhar='c', ancora='m', checar=False)
+
+    def resultados(self, s, competicao, resultados, box, logo=None, destaque=None, d=0.42):
+        """'Medalhas' de uma competição. resultados: lista de (ano, [posições]),
+        ex.: [(2018, ['1º']), (2019, ['1º', '3º'])]. 1º = círculo preto; 2º/3º = cinza; demais = contorno.
+        box largo (>= 6in) → faixa horizontal: nome/logo à esquerda, medalhas à direita (ideal: 1 competição
+        por linha, até 5 por slide). box estreito → bloco com nome em cima e medalhas quebrando por ano."""
+        x, y, w, h = box
+        self.retangulo(s, box, preenchimento=FUNDO)
+        pad = 0.25
+        if w >= 6:
+            nw = min(3.3, w * 0.3)
+            if logo:
+                self.imagem(s, logo, (x + pad, y + 0.12, nw - pad, h * 0.5), borda=False, modo='conter')
+                self.texto(s, (x + pad, y + h * 0.58, nw - pad, h * 0.4), competicao, tam=13, negrito=True, cor=PRETO, checar=False)
+            else:
+                self.texto(s, (x + pad, y, nw - pad, h), competicao, tam=16, negrito=True, cor=PRETO, ancora='m')
+            area = (x + nw + 0.2, y, w - nw - 0.2 - pad, h)
+            if destaque:
+                self.texto(s, (x + w - 2.6 - pad, y, 2.6, h), destaque, tam=12, ancora='m', alinhar='r')
+                area = (area[0], y, area[2] - 2.8, h)
+        else:
+            th = 0.3 * max(1, int(-(-_largura(competicao, 15, True) // (w - 2 * pad))))
+            self.texto(s, (x + pad, y + 0.18, w - 2 * pad, th), competicao, tam=15, negrito=True, cor=PRETO, checar=False)
+            cy = y + 0.18 + th + 0.1
+            if logo:
+                self.imagem(s, logo, (x + pad, cy, w - 2 * pad, 0.6), borda=False, modo='conter')
+                cy += 0.7
+            area = (x + pad, cy, w - 2 * pad, y + h - cy - (0.6 if destaque else 0.1))
+            if destaque:
+                self.texto(s, (x + pad, y + h - 0.6, w - 2 * pad, 0.5), destaque, tam=11, alinhar='c', checar=False)
+        ax, ay, aw, ah = area
+        passo, gap_ano, lh = d + 0.07, 0.22, d + 0.36
+        # quebra em linhas sem separar um ano
+        linhas_, atual, larg = [], [], 0
+        for ano, poss in resultados:
+            gw = len(poss) * passo - 0.07
+            extra = gw + (gap_ano if atual else 0)
+            if atual and larg + extra > aw:
+                linhas_.append((atual, larg)); atual, larg = [], 0; extra = gw
+            atual.append((ano, poss)); larg += extra
+        if atual:
+            linhas_.append((atual, larg))
+        if len(linhas_) * lh > ah + 0.05:
+            self._aviso(f"AVISO medalhas de '{competicao}' não cabem — aumente o box ou use faixa larga")
+        cy = ay + (ah - len(linhas_) * lh) / 2 + 0.02
+        for grupo, larg in linhas_:
+            px = ax + (aw - larg) / 2 if w < 6 else ax
+            for ano, poss in grupo:
+                ini = px
+                for pos in poss:
+                    ouro = str(pos).startswith('1')
+                    prata = str(pos)[:1] in ('2', '3')
+                    self.retangulo(s, (px, cy, d, d), preenchimento=PRETO if ouro else (CINZA if prata else BRANCO),
+                                   borda=None if (ouro or prata) else CINZA, forma=MSO_SHAPE.OVAL)
+                    self.texto(s, (px - 0.05, cy, d + 0.1, d), str(pos), tam=11, negrito=True,
+                               cor=BRANCO if (ouro or prata) else GRAFITE, alinhar='c', ancora='m', checar=False)
+                    px += passo
+                fim = px - 0.07
+                self.texto(s, ((ini + fim) / 2 - 0.4, cy + d + 0.04, 0.8, 0.24), str(ano), tam=11, negrito=True,
+                           cor=GRAFITE, alinhar='c', checar=False)
+                px = fim + gap_ano
+            cy += lh
+
+    def tabela(self, s, cabecalho, linhas, box=AREA, larguras=None, tam=13, alinhar=None):
+        """Tabela nativa: cabeçalho preto/branco, linhas zebradas, sem grade vertical."""
+        x, y, w, h = box
+        nr, nc = len(linhas) + 1, len(cabecalho)
+        rh = min(0.5, h / nr)
+        gt = s.shapes.add_table(nr, nc, Inches(x), Inches(y), Inches(w), Inches(rh * nr))
+        tbl = gt.table
+        tblPr = tbl._tbl.tblPr
+        for k in ('firstRow', 'bandRow'):
+            tblPr.set(k, '0')
+        sty = tblPr.find(qn('a:tableStyleId'))
+        if sty is not None:
+            sty.text = '{5940675A-B579-460E-94D1-54222C63F5DA}'  # No Style, Table Grid → zeramos as bordas abaixo
+        pesos = larguras or [1] * nc
+        for j, p in enumerate(pesos):
+            tbl.columns[j].width = Inches(w * p / sum(pesos))
+        alinhar = alinhar or (['l'] + ['c'] * (nc - 1))
+        for i in range(nr):
+            tbl.rows[i].height = Inches(rh)
+            for j in range(nc):
+                cel = tbl.cell(i, j)
+                val = cabecalho[j] if i == 0 else linhas[i - 1][j]
+                cel.fill.solid()
+                cel.fill.fore_color.rgb = _rgb(PRETO if i == 0 else (FUNDO if i % 2 == 0 else BRANCO))
+                cel.margin_left = cel.margin_right = Inches(0.1)
+                cel.margin_top = cel.margin_bottom = Inches(0.03)
+                cel.vertical_anchor = MSO_ANCHOR.MIDDLE
+                tf = cel.text_frame
+                tf.text = ''
+                p = tf.paragraphs[0]
+                p.alignment = {'l': PP_ALIGN.LEFT, 'c': PP_ALIGN.CENTER, 'r': PP_ALIGN.RIGHT}[alinhar[j]]
+                r = p.add_run()
+                r.text = str(val)
+                r.font.size = Pt(tam)
+                r.font.name = FONTE
+                r.font.bold = (i == 0) or (j == 0)
+                r.font.color.rgb = _rgb(BRANCO if i == 0 else (PRETO if j == 0 else TEXTO))
+                tcPr = cel._tc.get_or_add_tcPr()
+                for lado in ('a:lnL', 'a:lnR', 'a:lnT', 'a:lnB'):
+                    ln = etree.SubElement(tcPr, qn(lado))
+                    if lado == 'a:lnB' and i == nr - 1:
+                        ln.set('w', str(int(Pt(1.0))))
+                        sf = etree.SubElement(ln, qn('a:solidFill'))
+                        etree.SubElement(sf, qn('a:srgbClr')).set('val', PRETO)
+                    else:
+                        ln.set('w', '0')
+                        etree.SubElement(ln, qn('a:noFill'))
+                # a ordem do schema exige ln* antes do fill: move o solidFill para o fim
+                for f in tcPr.findall(qn('a:solidFill')):
+                    tcPr.remove(f)
+                    tcPr.append(f)
+        return gt
+
+    def organograma(self, s, niveis, box=AREA, tam=13):
+        """Organograma por níveis. niveis: lista de listas de rótulos, do topo para a base.
+        Nível 0 = caixa preta; demais = contorno preto. Conectores em 'barramento'."""
+        x, y, w, h = box
+        nl = len(niveis)
+        bh = 0.62
+        vgap = (h - nl * bh) / max(nl - 1, 1)
+        vgap = min(vgap, 0.9)
+        tot_h = nl * bh + (nl - 1) * vgap
+        y0 = y + (h - tot_h) / 2
+        centros_prev = None
+        for li, nivel in enumerate(niveis):
+            n = len(nivel)
+            bw = min(2.6, (w - (n - 1) * 0.3) / n)
+            gx = 0.3 if n > 1 else 0
+            tw = n * bw + (n - 1) * gx
+            x0 = x + (w - tw) / 2
+            by = y0 + li * (bh + vgap)
+            centros = []
+            for i, rot in enumerate(nivel):
+                bx = x0 + i * (bw + gx)
+                self.retangulo(s, (bx, by, bw, bh), preenchimento=PRETO if li == 0 else BRANCO,
+                               borda=None if li == 0 else PRETO, espessura=1)
+                self.texto(s, (bx + 0.08, by, bw - 0.16, bh), rot, tam=tam, negrito=True,
+                           cor=BRANCO if li == 0 else PRETO, alinhar='c', ancora='m')
+                centros.append(bx + bw / 2)
+            if centros_prev:
+                bus_y = by - vgap / 2
+                topo = by - vgap
+                xm = sum(centros_prev) / len(centros_prev)
+                for cxp in centros_prev:
+                    self.linha(s, cxp, topo, cxp, bus_y, espessura=1)
+                xs = centros + centros_prev
+                self.linha(s, min(xs), bus_y, max(xs), bus_y, espessura=1)
+                for c in centros:
+                    self.linha(s, c, bus_y, c, by, espessura=1)
+            centros_prev = centros
+
+    def destaque(self, s, texto, box, tam=20, autor=None):
+        """Caixa preta com frase de impacto em branco (citação, missão, mensagem-chave)."""
+        x, y, w, h = box
+        self.retangulo(s, box, preenchimento=PRETO)
+        th = h - (0.5 if autor else 0) - 0.5
+        self.texto(s, (x + 0.4, y + 0.25, w - 0.8, th), texto, tam=tam, cor=BRANCO, italico=True, ancora='m')
+        if autor:
+            self.texto(s, (x + 0.4, y + h - 0.6, w - 0.8, 0.35), autor, tam=12, cor=CINZA_MEDIO, alinhar='r', checar=False)
+
+    def foto_legenda(self, s, caminho, box, legenda=None):
+        """Foto com contorno preto e legenda cinza itálica abaixo."""
+        x, y, w, h = box
+        fh = h - (0.35 if legenda else 0)
+        self.imagem(s, caminho, (x, y, w, fh), borda=True)
+        if legenda:
+            self.texto(s, (x, y + fh + 0.06, w, 0.28), legenda, tam=11, cor=CINZA, italico=True, alinhar='c', checar=False)
+
+    def barras(self, s, categorias, series, box, destaque=None, formato='0', titulo=None, horizontal=False):
+        """Gráfico de barras nativo e editável em preto/cinza. series: {nome: [valores]}.
+        destaque: índice da categoria pintada de preto (as demais em cinza) quando há 1 série."""
+        x, y, w, h = box
+        cd = CategoryChartData()
+        cd.categories = categorias
+        for nome, vals in series.items():
+            cd.add_series(nome, vals)
+        tipo = XL_CHART_TYPE.BAR_CLUSTERED if horizontal else XL_CHART_TYPE.COLUMN_CLUSTERED
+        gf = s.shapes.add_chart(tipo, Inches(x), Inches(y), Inches(w), Inches(h), cd)
+        ch = gf.chart
+        ch.has_legend = len(series) > 1
+        ch.font.name = FONTE
+        ch.font.size = Pt(11)
+        ch.font.color.rgb = _rgb(TEXTO)
+        if titulo:
+            ch.has_title = True
+            ch.chart_title.text_frame.text = titulo
+            ch.chart_title.text_frame.paragraphs[0].runs[0].font.size = Pt(13)
+            ch.chart_title.text_frame.paragraphs[0].runs[0].font.bold = True
+        else:
+            ch.has_title = False
+        va = ch.value_axis
+        va.visible = False
+        va.has_major_gridlines = False
+        ca = ch.category_axis
+        ca.format.line.color.rgb = _rgb(CINZA_MEDIO)
+        ca.tick_labels.font.size = Pt(11)
+        paleta = [PRETO, CINZA, CINZA_MEDIO, CINZA_CLARO]
+        plot = ch.plots[0]
+        plot.gap_width = 60
+        plot.has_data_labels = True
+        dl = plot.data_labels
+        dl.number_format = formato
+        dl.number_format_is_linked = False
+        dl.position = XL_LABEL_POSITION.OUTSIDE_END
+        dl.font.size = Pt(11)
+        dl.font.bold = True
+        for i, ser in enumerate(plot.series):
+            ser.format.fill.solid()
+            ser.format.fill.fore_color.rgb = _rgb(paleta[i % 4] if len(series) > 1 or destaque is None else CINZA_MEDIO)
+            if len(series) == 1 and destaque is not None:
+                pt_ = ser.points[destaque]
+                pt_.format.fill.solid()
+                pt_.format.fill.fore_color.rgb = _rgb(PRETO)
+        return gf
+
+    def fonte(self, s, texto):
+        """Nota de fonte acima do rodapé."""
+        self.texto(s, (AREA[0], 6.72, AREA[2], 0.22), texto, tam=9, cor=CINZA, italico=True, checar=False)
+
+    # ------------------------------------------------------------ salvar
+    def save(self, caminho, after=None):
+        """Salva. Com base= e after=N, os slides novos entram logo após o slide N do deck original."""
+        if after is not None:
+            lst = self.prs.slides._sldIdLst
+            ids = list(lst)
+            novos = ids[self._n_inicial:]
+            for el in novos:
+                lst.remove(el)
+            for k, el in enumerate(novos):
+                lst.insert(after + k, el)
+        self.prs.save(caminho)
+        n = len(self.prs.slides) - self._n_inicial
+        print(f"salvo: {caminho} ({n} slides novos, {len(self.prs.slides)} no total)")
+        for a in self.avisos:
+            print(a)
+        return caminho

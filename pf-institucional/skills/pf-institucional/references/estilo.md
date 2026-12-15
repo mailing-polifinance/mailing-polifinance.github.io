@@ -1,0 +1,40 @@
+# Estilo — mestre PF Institucional (Unboarding 2027.1)
+
+## O que vem do mestre (não recrie, não mova)
+- 16:9 (13,333 × 7,5 in), fundo branco.
+- **Onda** preta/cinza na borda esquerda (imagem do mestre; avança até ~1,3in no topo, ~0,2in no meio, ~0,9in na base). Conteúdo começa em x = 1,0in.
+- **Título**: kicker cinza (50%) itálico Tenorite 20pt em (1,56; 0,25) + título Tenorite **negrito 32pt** preto em (1,56; 0,60), com **barra vertical preta** de 4,5pt em x = 1,41in. Kicker = seção; título = mensagem.
+- **Logo** POLI FINANCE preto no canto superior direito; **capacete** no canto inferior direito.
+- **Rodapé**: linha preta 1,5pt em y = 7,0in de x = 0,98 a 12,48; texto 14pt "**Poli Finance 2027.1** | Acadêmico | Research | Financeiro" (só o período muda, via `Deck(periodo=…)`).
+- Sem número de página (o mestre não exibe).
+
+## Slides escuros (capa, divisores, encerramento)
+- Fundo foto P&B full-bleed: `mercado` (prédio + candles; capa e divisores "Poli Finance 2027.1 / Seção") ou `arquitetura` (prédio + curvas; "O que é o Poli Finance" e encerramento).
+- Texto branco **Montserrat Regular**: sobretítulo 28pt, título 40pt, centrados; duas linhas brancas finas (1,75pt, pontas esmaecidas) ladeando o título em y ≈ 3,6in, a 0,4in do texto, de x = 0,8 até 12,53.
+- Nada de outros elementos nesses slides além de logo branco, subtítulo e contatos.
+
+## Paleta (monocromática — é a identidade do mestre)
+| Uso | Hex |
+|---|---|
+| Títulos, ícones em círculo, destaque, 1º lugar, cabeçalho de tabela | `000000` |
+| Corpo de texto | `404040` |
+| Kicker, legendas, 2º/3º lugar, fonte | `7F7F7F` |
+| Linhas divisórias finas | `D9D9D9` |
+| Fundo de cards e blocos | `F2F2F2` |
+Não introduza cores de marca nem o azul-marinho do Onboarding 2026.2. Cor só nas fotos e nos logos de terceiros.
+
+## Tipografia nos slides brancos (Tenorite)
+Título 32 negrito (placeholder) · cabeçalho de card 16–18 negrito · corpo 13–16 · legendas/rodapé 11–12 · fonte 9 itálico · números-chave 36–40 negrito. Nunca abaixo de 11pt (exceto fonte).
+
+## Motivos visuais
+- Fotos sempre com **contorno preto fino** (0,75pt), cantos retos — como Board/Senior do Unboarding.
+- Ícones monocromáticos brancos em **círculo preto**.
+- Blocos em cinza-claro `F2F2F2`, cantos retos, sem borda, sem sombra.
+- Separação por espaço em branco e linhas finas cinza; gaps de 0,3in.
+
+## Não fazer
+- Título em 2 linhas (≤ 40 caracteres) ou título terminado em ponto.
+- Barras/faixas coloridas, sublinhado sob título, sombras, gradientes, bordas tracejadas (eram do Onboarding antigo).
+- Texto centralizado em parágrafos longos (centralize só números, rótulos curtos e textos de divisores).
+- Conteúdo sobre a onda (x < 1,0in) ou abaixo de y = 6,85in.
+- Conteúdo interno do grupo em deck externo (ver `conteudo.md`).
