@@ -57,7 +57,7 @@ LOGO_PRETO = os.path.join(ASSETS, 'logo_preto.png')
 LOGO_BRANCO = os.path.join(ASSETS, 'logo_branco.png')
 LOGO_RATIO = 224 / 460
 
-__all__ = ['Deck', 'icone', 'ICONES', 'AREA', 'PRETO', 'GRAFITE', 'TEXTO', 'CINZA', 'CINZA_MEDIO',
+__all__ = ['Deck', 'logo_limpo', 'icone', 'ICONES', 'AREA', 'PRETO', 'GRAFITE', 'TEXTO', 'CINZA', 'CINZA_MEDIO',
            'CINZA_CLARO', 'FUNDO', 'BRANCO', 'FONTE', 'FONTE_DIV', 'grade', 'colunas']
 
 
@@ -128,6 +128,56 @@ def _cabe(texto, pt, w, h, bold=False, entrelinha=1.15):
         larg = _largura(re.sub(r'\*\*', '', par), pt, bold)
         linhas += max(1, int(larg / max(w - 0.05, 0.1)) + (1 if larg % max(w - 0.05, 0.1) > 0 else 0)) if par else 1
     return linhas * pt * entrelinha / 72 <= h + 0.02
+
+
+_CACHE_LOGOS = {}
+
+
+def logo_limpo(caminho, escurecer_branco=False):
+    """Logo pronto para slide: fundo branco/quase branco vira transparente, bordas vazias são aparadas
+    e logos pequenos são ampliados (LANCZOS). escurecer_branco=True pinta o texto branco de grafite
+    (para logos feitos para fundo escuro). Devolve o caminho de um PNG em cache."""
+    chave = (caminho, escurecer_branco)
+    if chave in _CACHE_LOGOS:
+        return _CACHE_LOGOS[chave]
+    import tempfile
+    import numpy as np
+    from PIL import Image
+    im = Image.open(caminho).convert('RGBA')
+    a = np.array(im).astype(np.float32)
+    rgb, al = a[..., :3], a[..., 3]
+    if escurecer_branco:
+        claro = (rgb.min(axis=2) > 200) & (al > 0)
+        rgb[claro] = [38, 38, 38]
+    else:
+        cantos = np.concatenate([rgb[:3, :3].reshape(-1, 3), rgb[:3, -3:].reshape(-1, 3),
+                                 rgb[-3:, :3].reshape(-1, 3), rgb[-3:, -3:].reshape(-1, 3)])
+        opacos = np.concatenate([al[:3, :3].ravel(), al[:3, -3:].ravel(), al[-3:, :3].ravel(), al[-3:, -3:].ravel()])
+        if (opacos > 200).mean() > 0.5 and cantos.min(axis=1).mean() > 225:   # fundo branco sólido
+            m = rgb.min(axis=2)
+            al = np.minimum(al, np.clip((255 - m) * (255 / 30), 0, 255))      # 225–255 → rampa suave
+    a[..., :3], a[..., 3] = rgb, al
+    im = Image.fromarray(a.clip(0, 255).astype('uint8'), 'RGBA')
+    bb = im.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox()
+    if bb:
+        im = im.crop(bb)
+    if max(im.size) < 900:
+        f = 900 / max(im.size)
+        im = im.resize((round(im.width * f), round(im.height * f)), Image.LANCZOS)
+    fd, out = tempfile.mkstemp(suffix='.png', prefix='pflogo_')
+    os.close(fd)
+    im.save(out)
+    _CACHE_LOGOS[chave] = out
+    return out
+
+
+def _caixa_logo(iw, ih, w, h, area=0.42):
+    """Tamanho de um logo dentro de (w, h) com área visual parecida entre logos de formatos diferentes."""
+    r = iw / ih
+    lh = (area * w * h / r) ** 0.5
+    lw = r * lh
+    esc = min(1.0, w / lw, h / lh)
+    return lw * esc, lh * esc
 
 
 class Deck:
@@ -290,6 +340,17 @@ class Deck:
             pic.name = nome
         return pic
 
+    def logo(self, s, caminho, box, area=0.42, alinhar='c', escurecer_branco=False):
+        """Um logo limpo (sem fundo branco, aparado) encaixado e centrado em box, com área visual normalizada."""
+        from PIL import Image
+        limpo = logo_limpo(caminho, escurecer_branco)
+        with Image.open(limpo) as im:
+            iw, ih = im.size
+        x, y, w, h = box
+        lw, lh = _caixa_logo(iw, ih, w, h, area)
+        lx = x + {'c': (w - lw) / 2, 'l': 0, 'r': w - lw}[alinhar]
+        return s.shapes.add_picture(limpo, Inches(lx), Inches(y + (h - lh) / 2), Inches(lw), Inches(lh))
+
     def icone_circulo(self, s, nome, x, y, d=0.6, invertido=False):
         """Ícone branco em círculo preto (ou preto em círculo cinza-claro se invertido)."""
         self.retangulo(s, (x, y, d, d), preenchimento=FUNDO if invertido else PRETO, forma=MSO_SHAPE.OVAL)
@@ -428,10 +489,11 @@ class Deck:
     def bullets(self, s, itens, box=AREA, tam=16, cor=TEXTO):
         return self.texto(s, box, list(itens), tam=tam, cor=cor, bullets=True, espaco=8, entrelinha=1.1)
 
-    def cards(self, s, itens, cols=None, box=AREA, gap=0.3, tam_titulo=18, tam_texto=14, altura=None):
+    def cards(self, s, itens, cols=None, box=AREA, gap=0.3, tam_titulo=None, tam_texto=None, altura=None):
         """Cards em grade (fundo cinza-claro). itens: dict(titulo, texto=None, icone=None, numero=None).
         Ícone branco em círculo preto no topo, ou um número grande se 'numero'. A altura segue o conteúdo
-        (mín. 45% da área) e o bloco fica centrado verticalmente em box; altura= força um valor."""
+        (mín. 60% da área) e o bloco fica centrado verticalmente em box; altura= força um valor.
+        Sem tam_titulo/tam_texto, a fonte cresce até o maior tamanho que cabe (sem quebrar palavras)."""
         n = len(itens)
         cols = cols or (n if n <= 4 else (3 if n in (5, 6, 9) else 4))
         rows = (n + cols - 1) // cols
@@ -443,14 +505,30 @@ class Deck:
         def linhas(txt, tam, bold=False):
             if not txt:
                 return 0
-            return sum(max(1, -(-_largura(par, tam, bold) // iw)) for par in str(txt).split('\n'))
+            return sum(max(1, -(-_largura(par, tam, bold) * (1.0 if bold else 1.08) // iw)) for par in str(txt).split('\n'))
 
         def topo(it):
             return 0.85 if it.get('icone') else (0.75 if it.get('numero') else 0)
 
-        precisa = max(pad + topo(it) + linhas(it['titulo'], tam_titulo, True) * tam_titulo * 1.2 / 72 + 0.1
-                      + linhas(it.get('texto'), tam_texto) * tam_texto * 1.25 / 72 + pad for it in itens)
-        ch = altura or min((h - gap * (rows - 1)) / rows, max(precisa + 0.35, (h - gap * (rows - 1)) / rows * 0.45))
+        def precisa_com(tt, tx):
+            return max(pad + topo(it) + linhas(it['titulo'], tt, True) * tt * 1.2 / 72 + 0.1
+                       + linhas(it.get('texto'), tx) * tx * 1.25 / 72 + pad for it in itens)
+
+        def palavra_cabe(tt, tx):
+            for it in itens:
+                for t, tam, b in ((it['titulo'], tt, True), (it.get('texto') or '', tx, False)):
+                    if any(_largura(p, tam, b) * 1.18 > iw for p in str(t).split()):
+                        return False
+            return True
+
+        disp = (h - gap * (rows - 1)) / rows
+        if tam_titulo is None or tam_texto is None:
+            for tt, tx in ((24, 18), (22, 17), (20, 16), (19, 15), (18, 14), (16, 13), (15, 12)):
+                if precisa_com(tt, tx) * 1.1 + 0.35 <= disp * 0.85 and palavra_cabe(tt, tx):
+                    break
+            tam_titulo, tam_texto = tam_titulo or tt, tam_texto or tx
+        precisa = precisa_com(tam_titulo, tam_texto)
+        ch = altura or min(disp, max(precisa + 0.35, disp * 0.6))
         tot = rows * ch + (rows - 1) * gap
         y0 = y + (h - tot) / 2 if altura is None else y
         for i, it in enumerate(itens):
@@ -502,38 +580,59 @@ class Deck:
 
     def linha_tempo(self, s, marcos, box=None, tam_texto=13):
         """Linha do tempo horizontal. marcos: dict(data, titulo, texto=None)."""
-        box = box or (AREA[0], AREA[1] + 0.9, AREA[2], 3.4)
+        box = box or (AREA[0], AREA[1] + 0.6, AREA[2], 3.9)
         x, y, w, h = box
         n = len(marcos)
+        if tam_texto == 13 and n <= 4:
+            tam_texto = 16
         ly = y + 0.95
         self.linha(s, x, ly, x + w, ly, cor=PRETO, espessura=1.5)
         cw = w / n
         for i, m in enumerate(marcos):
             cx = x + i * cw + cw / 2
-            d = 0.24
+            d = 0.3
             self.retangulo(s, (cx - d / 2, ly - d / 2, d, d), preenchimento=PRETO, forma=MSO_SHAPE.OVAL)
-            self.texto(s, (cx - cw / 2 + 0.1, y, cw - 0.2, 0.5), m['data'], tam=20, negrito=True, cor=PRETO,
+            self.texto(s, (cx - cw / 2 + 0.1, y, cw - 0.2, 0.6), m['data'], tam=24, negrito=True, cor=PRETO,
                        alinhar='c', ancora='b')
-            self.texto(s, (cx - cw / 2 + 0.1, ly + 0.3, cw - 0.2, 0.5), m['titulo'], tam=14, negrito=True,
+            self.texto(s, (cx - cw / 2 + 0.1, ly + 0.35, cw - 0.2, 0.5), m['titulo'], tam=18, negrito=True,
                        cor=PRETO, alinhar='c')
             if m.get('texto'):
-                self.texto(s, (cx - cw / 2 + 0.1, ly + 0.85, cw - 0.2, y + h - ly - 0.85), m['texto'],
+                self.texto(s, (cx - cw / 2 + 0.1, ly + 0.95, cw - 0.2, y + h - ly - 0.95), m['texto'],
                            tam=tam_texto, alinhar='c')
 
     def processo(self, s, etapas, box=None):
         """Fluxo em etapas (chevrons pretos/cinza). etapas: dict(titulo, texto=None)."""
-        box = box or (AREA[0], AREA[1] + 1.3, AREA[2], 2.4)
-        x, y, w, h = box
+        x, y, w, h = box or AREA
         n = len(etapas)
         cw = w / n
-        for i, e in enumerate(etapas):
+        ch = 1.25 if h >= 2.5 else min(0.9, h)
+        entalhe = ch * 0.5                       # recorte do chevron (fundo branco): texto branco não pode entrar nele
+
+        def faixa(i):                            # área útil do texto dentro da etapa i
+            x0 = x + i * cw + (entalhe + 0.05 if i else 0.2)
+            return x0, x + (i + 1) * cw + 0.12 - entalhe * 0.55 - x0
+
+        tt = 18 if n <= 3 else (16 if n == 4 else 15)
+        while tt > 11 and any(_largura(p, tt, True) * 1.2 > faixa(i)[1] for i, e in enumerate(etapas) for p in e['titulo'].split()):
+            tt -= 1
+        tx = 17 if n <= 4 else 15
+        com_texto = any(e.get('texto') for e in etapas)
+        th = 0
+        if com_texto:
+            th = max(sum(max(1, -(-_largura(p, tx) // (cw - 0.4))) for p in str(e.get('texto') or '').split('\n'))
+                     for e in etapas) * tx * 1.3 / 72 + 0.1
+        bloco = ch + (0.35 + th if com_texto else 0)
+        y0 = y + max(0, (h - bloco) / 2) if box is None or h > bloco + 0.2 else y
+        for i, e in enumerate(etapas):    # formas primeiro: o bico de uma não cobre o texto da seguinte
             forma = MSO_SHAPE.PENTAGON if i == 0 else MSO_SHAPE.CHEVRON
             cor = PRETO if i % 2 == 0 else GRAFITE
-            r = self.retangulo(s, (x + i * cw, y, cw + 0.12, 0.8), preenchimento=cor, forma=forma)
-            self.texto(s, (x + i * cw + 0.35, y, cw - 0.5, 0.8), e['titulo'], tam=14, negrito=True, cor=BRANCO,
-                       alinhar='c', ancora='m')
+            self.retangulo(s, (x + i * cw, y0, cw + 0.12, ch), preenchimento=cor, forma=forma)
+        for i, e in enumerate(etapas):
+            fx, fw = faixa(i)
+            self.texto(s, (fx, y0, fw, ch), e['titulo'], tam=tt, negrito=True, cor=BRANCO,
+                       alinhar='c', ancora='m', checar=False)
             if e.get('texto'):
-                self.texto(s, (x + i * cw + 0.15, y + 1.0, cw - 0.3, h - 1.0), e['texto'], tam=12, alinhar='c')
+                self.texto(s, (x + i * cw + 0.2, y0 + ch + 0.35, cw - 0.4, th), e['texto'], tam=tx, alinhar='c')
 
     def equipe(self, s, pessoas, cols=None, box=AREA, foto_h=None, tam_nome=12):
         """Grade de fotos 3:4 com contorno preto (padrão Board/Senior do mestre), nome e cargo.
@@ -561,14 +660,15 @@ class Deck:
                 self.texto(s, (px - 0.15, py + fh + 0.3, fw + 0.3, 0.25), p['cargo'], tam=tam_nome - 1, cor=CINZA,
                            alinhar='c', italico=True, checar=False)
 
-    def logos(self, s, imagens, cols=5, box=AREA, gap=0.25, moldura=True):
-        """Parede de logos (parceiros, empresas). imagens: caminhos; ou (caminho, nome) — sem arquivo vira texto."""
+    def logos(self, s, imagens, cols=5, box=AREA, gap=0.25, moldura=True, area=0.42):
+        """Parede de logos (parceiros, empresas). imagens: caminhos; ou (caminho, nome) — sem arquivo vira texto.
+        Cada logo passa por logo_limpo (sem fundo branco, aparado) e recebe área visual parecida."""
         for item, (x, y, w, h) in zip(imagens, grade(len(imagens), cols, box, gap)):
             caminho, nome = (item if isinstance(item, (tuple, list)) else (item, None))
             if moldura:
                 self.retangulo(s, (x, y, w, h), preenchimento=BRANCO, borda=CINZA_CLARO, espessura=0.75)
             if caminho and os.path.exists(caminho):
-                self.imagem(s, caminho, (x + 0.15 * w, y + 0.18 * h, 0.7 * w, 0.64 * h), borda=False, modo='conter')
+                self.logo(s, caminho, (x + 0.14 * w, y + 0.2 * h, 0.72 * w, 0.6 * h), area=area)
             else:
                 self.texto(s, (x + 0.1, y, w - 0.2, h), nome or os.path.basename(str(caminho)), tam=14, negrito=True,
                            cor=GRAFITE, alinhar='c', ancora='m', checar=False)
@@ -584,7 +684,7 @@ class Deck:
         if w >= 6:
             nw = min(3.3, w * 0.3)
             if logo:
-                self.imagem(s, logo, (x + pad, y + 0.12, nw - pad, h * 0.5), borda=False, modo='conter')
+                self.logo(s, logo, (x + pad, y + 0.12, nw - pad, h * 0.5), area=0.5, alinhar='l')
                 self.texto(s, (x + pad, y + h * 0.58, nw - pad, h * 0.4), competicao, tam=13, negrito=True, cor=PRETO, checar=False)
             else:
                 self.texto(s, (x + pad, y, nw - pad, h), competicao, tam=16, negrito=True, cor=PRETO, ancora='m')
@@ -597,7 +697,7 @@ class Deck:
             self.texto(s, (x + pad, y + 0.18, w - 2 * pad, th), competicao, tam=15, negrito=True, cor=PRETO, checar=False)
             cy = y + 0.18 + th + 0.1
             if logo:
-                self.imagem(s, logo, (x + pad, cy, w - 2 * pad, 0.6), borda=False, modo='conter')
+                self.logo(s, logo, (x + pad, cy, w - 2 * pad, 0.6), area=0.5)
                 cy += 0.7
             area = (x + pad, cy, w - 2 * pad, y + h - cy - (0.6 if destaque else 0.1))
             if destaque:
@@ -639,7 +739,7 @@ class Deck:
         """Tabela nativa: cabeçalho preto/branco, linhas zebradas, sem grade vertical."""
         x, y, w, h = box
         nr, nc = len(linhas) + 1, len(cabecalho)
-        rh = min(0.5, h / nr)
+        rh = min(0.6, h / nr)
         gt = s.shapes.add_table(nr, nc, Inches(x), Inches(y), Inches(w), Inches(rh * nr))
         tbl = gt.table
         tblPr = tbl._tbl.tblPr

@@ -24,15 +24,17 @@ Unidades em polegadas. Slide 13,333 × 7,5. `box = (x, y, w, h)`.
 | Chamada | Quando usar |
 |---|---|
 | `subtitulo(s, texto)` | Frase de apoio logo abaixo do título (opcional; então comece os componentes em y≈1,95). |
-| `cards(s, itens, cols=None, box=AREA, tam_titulo=18, tam_texto=14, altura=None)` | 2–8 blocos paralelos. `itens=[dict(icone='missao', titulo='Missão', texto='…')]` ou `numero='33'` no lugar do ícone. Altura automática, centrado no box. |
+| `cards(s, itens, cols=None, box=AREA, tam_titulo=None, tam_texto=None, altura=None)` | 2–8 blocos paralelos. `itens=[dict(icone='missao', titulo='Missão', texto='…')]` ou `numero='33'` no lugar do ícone. Altura automática (mín. 60% da área), centrado no box; sem tamanhos, a fonte cresce até o maior que cabe sem quebrar palavras. |
 | `numeros(s, [(numero, rotulo), …], box=None, tam=40)` | Faixa de 3–5 KPIs; fonte encolhe se o número for largo. Padrão no topo da área com 1,4in de altura. |
 | `lista_icones(s, itens, box=AREA)` | 3–5 linhas ícone + título + texto; ótimo à esquerda com foto à direita (`colunas([1.25, 1])`). |
 | `linha_tempo(s, [dict(data, titulo, texto=None)], box=None)` | 3–6 marcos (história, trajetória do membro, calendário). |
-| `processo(s, [dict(titulo, texto=None)], box=None)` | 3–6 etapas em chevrons (formação, processo seletivo, fluxo de evento). |
+| `processo(s, [dict(titulo, texto=None)], box=None)` | 3–6 etapas em chevrons (formação, processo seletivo, fluxo de evento). Sem box, o bloco fica centrado na área; dê `texto` (datas, descrição) para não sobrar espaço. |
 | `organograma(s, [['Board'], ['Presidência','Vice-Presidência'], [...]], box=AREA)` | Estrutura por níveis. |
 | `resultados(s, competicao, [(ano, ['1º','3º']), …], box, logo=None, destaque=None)` | Medalhas por ano. box largo (≥6in) = faixa; use `grade(5, 1, gap=0.12)` para 5 competições num slide. box estreito = bloco. |
 | `equipe(s, [dict(foto, nome, cargo)], cols=None, box=AREA)` | Fotos 3:4 com contorno preto (padrão Board/Senior). Até 5 por linha. |
-| `logos(s, imagens, cols=5, box=AREA)` | Parede de logos; item = caminho ou `(caminho_ou_None, 'Nome')` (sem arquivo vira texto). |
+| `logos(s, imagens, cols=5, box=AREA, area=0.42)` | Parede de logos; item = caminho ou `(caminho_ou_None, 'Nome')` (sem arquivo vira texto). Cada logo é limpo e recebe área visual parecida. |
+| `logo(s, caminho, box, area=0.42, alinhar='c', escurecer_branco=False)` | Um logo isolado: fundo branco vira transparente, bordas aparadas, tamanho normalizado. `escurecer_branco=True` para logos feitos para fundo escuro. |
+| `logo_limpo(caminho, escurecer_branco=False)` | Só a limpeza (devolve PNG em cache). Ao extrair logos de PDF, prefira a imagem embutida (`doc.extract_image(xref)` + `smask`) ao recorte renderizado: vem em resolução nativa e com transparência. |
 | `tabela(s, cabecalho, linhas, box=AREA, larguras=None, tam=13)` | Tabela nativa; 1ª coluna em negrito. |
 | `barras(s, categorias, {serie: valores}, box, destaque=None, formato='0', horizontal=False)` | Gráfico nativo preto/cinza; `destaque=i` pinta a barra i de preto. Deixe o box terminar em y ≤ 6,5 se usar `fonte`. |
 | `destaque(s, texto, box, tam=20, autor=None)` | Caixa preta com frase/citação em branco itálico. |
