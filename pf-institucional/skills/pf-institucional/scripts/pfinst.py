@@ -171,10 +171,21 @@ def logo_limpo(caminho, escurecer_branco=False):
     return out
 
 
-def _caixa_logo(iw, ih, w, h, area=0.42):
-    """Tamanho de um logo dentro de (w, h) com área visual parecida entre logos de formatos diferentes."""
+def _densidade_logo(caminho):
+    """Fração de pixels com tinta no logo aparado (0–1): logos 'cheios' (itaú, WEG) pesam mais que logos de traço fino."""
+    from PIL import Image
+    with Image.open(caminho) as im:
+        a = im.getchannel('A').resize((120, max(1, round(120 * im.height / im.width))))
+    px = list(a.getdata())
+    return sum(1 for v in px if v > 60) / max(1, len(px))
+
+
+def _caixa_logo(iw, ih, w, h, area=0.42, densidade=0.35):
+    """Tamanho de um logo dentro de (w, h) com peso visual parecido entre formatos diferentes.
+    Altura ~ proporção^-0.4 (quadrados não estouram, logos longos não somem) e ajuste pela densidade de tinta."""
     r = iw / ih
-    lh = (area * w * h / r) ** 0.5
+    lh = 0.95 * h * (area / 0.42) ** 0.5 * r ** -0.4
+    lh *= min(1.15, max(0.85, (0.35 / max(densidade, 0.05)) ** 0.25))
     lw = r * lh
     esc = min(1.0, w / lw, h / lh)
     return lw * esc, lh * esc
@@ -347,9 +358,45 @@ class Deck:
         with Image.open(limpo) as im:
             iw, ih = im.size
         x, y, w, h = box
-        lw, lh = _caixa_logo(iw, ih, w, h, area)
+        lw, lh = _caixa_logo(iw, ih, w, h, area, _densidade_logo(limpo))
         lx = x + {'c': (w - lw) / 2, 'l': 0, 'r': w - lw}[alinhar]
         return s.shapes.add_picture(limpo, Inches(lx), Inches(y + (h - lh) / 2), Inches(lw), Inches(lh))
+
+    def galeria(self, s, itens, cols, box=AREA, gap=0.25, borda=True, modo='conter', leg_h=0.32):
+        """Grade de imagens. itens: caminho ou (caminho, legenda|None). Em 'conter' a imagem inteira aparece,
+        a legenda cola embaixo dela e o conjunto fica centrado na célula; em 'cobrir' a célula é preenchida."""
+        from PIL import Image
+        itens = [(it, None) if isinstance(it, str) else it for it in itens]
+        for (img, leg), (x, y, w, h) in zip(itens, grade(len(itens), cols, box, gap)):
+            lh = leg_h if leg else 0
+            if modo == 'conter' and img and os.path.exists(img):
+                with Image.open(img) as im:
+                    iw, ih = im.size
+                esc = min(w / iw, (h - lh) / ih)
+                fw, fh = iw * esc, ih * esc
+                fx, fy = x + (w - fw) / 2, y + (h - fh - lh) / 2
+                self.imagem(s, img, (fx, fy, fw, fh), borda=borda, modo='cobrir')
+                ly = fy + fh + 0.06
+            else:
+                self.imagem(s, img, (x, y, w, h - lh), borda=borda, modo='cobrir')
+                ly = y + h - lh + 0.06
+            if leg:
+                self.texto(s, (x, ly, w, lh - 0.06), leg, tam=12, negrito=True, cor=GRAFITE, alinhar='c', checar=False)
+
+    def blocos(self, s, boxes, specs, tam=15, tam_titulo=17):
+        """Blocos cinza lado a lado (título + bullets) com a MESMA altura, ajustada ao conteúdo e centrada
+        na vertical dos boxes. specs: [(titulo, [itens])]. Retorna (y0, altura) para alinhar vizinhos."""
+        def precisa(box, itens):
+            iw = box[2] - 0.85
+            lin = sum(max(1, -(-_largura(str(t).replace('**', ''), tam) * 1.08 // iw)) for t in itens)
+            return 0.85 + lin * tam * 1.25 / 72 + (len(itens) - 1) * 6 / 72 + 0.4
+        hh = min(min(b[3] for b in boxes), max(precisa(b, it) for b, (_, it) in zip(boxes, specs)) + 0.2)
+        y0 = boxes[0][1] + (boxes[0][3] - hh) / 2
+        for (x, _, w, _), (tit, itens) in zip(boxes, specs):
+            self.retangulo(s, (x, y0, w, hh), preenchimento=FUNDO)
+            self.texto(s, (x + 0.3, y0 + 0.25, w - 0.6, 0.4), tit, tam=tam_titulo, negrito=True, cor=PRETO)
+            self.texto(s, (x + 0.3, y0 + 0.8, w - 0.6, hh - 1.0), itens, tam=tam, bullets=True, espaco=6)
+        return y0, hh
 
     def icone_circulo(self, s, nome, x, y, d=0.6, invertido=False):
         """Ícone branco em círculo preto (ou preto em círculo cinza-claro se invertido)."""
@@ -660,15 +707,20 @@ class Deck:
                 self.texto(s, (px - 0.15, py + fh + 0.3, fw + 0.3, 0.25), p['cargo'], tam=tam_nome - 1, cor=CINZA,
                            alinhar='c', italico=True, checar=False)
 
-    def logos(self, s, imagens, cols=5, box=AREA, gap=0.25, moldura=True, area=0.42):
+    def logos(self, s, imagens, cols=5, box=AREA, gap=0.25, moldura=False, area=0.42, fundo=None):
         """Parede de logos (parceiros, empresas). imagens: caminhos; ou (caminho, nome) — sem arquivo vira texto.
-        Cada logo passa por logo_limpo (sem fundo branco, aparado) e recebe área visual parecida."""
+        Cada logo passa por logo_limpo (sem fundo branco, aparado) e recebe peso visual parecido.
+        Padrão sem moldura (parede limpa); moldura=True desenha células com contorno cinza-claro;
+        fundo=FUNDO põe um painel cinza atrás do grupo (útil para separar grupos de logos no mesmo slide)."""
+        if fundo:
+            self.retangulo(s, box, preenchimento=fundo)
+            box = (box[0] + 0.15, box[1] + 0.15, box[2] - 0.3, box[3] - 0.3)
         for item, (x, y, w, h) in zip(imagens, grade(len(imagens), cols, box, gap)):
             caminho, nome = (item if isinstance(item, (tuple, list)) else (item, None))
             if moldura:
                 self.retangulo(s, (x, y, w, h), preenchimento=BRANCO, borda=CINZA_CLARO, espessura=0.75)
             if caminho and os.path.exists(caminho):
-                self.logo(s, caminho, (x + 0.14 * w, y + 0.2 * h, 0.72 * w, 0.6 * h), area=area)
+                self.logo(s, caminho, (x + 0.1 * w, y + 0.15 * h, 0.8 * w, 0.7 * h), area=area)
             else:
                 self.texto(s, (x + 0.1, y, w - 0.2, h), nome or os.path.basename(str(caminho)), tam=14, negrito=True,
                            cor=GRAFITE, alinhar='c', ancora='m', checar=False)
@@ -697,8 +749,8 @@ class Deck:
             self.texto(s, (x + pad, y + 0.18, w - 2 * pad, th), competicao, tam=15, negrito=True, cor=PRETO, checar=False)
             cy = y + 0.18 + th + 0.1
             if logo:
-                self.logo(s, logo, (x + pad, cy, w - 2 * pad, 0.6), area=0.5)
-                cy += 0.7
+                self.logo(s, logo, (x + pad, cy, w - 2 * pad, 0.85), area=0.55)
+                cy += 0.95
             area = (x + pad, cy, w - 2 * pad, y + h - cy - (0.6 if destaque else 0.1))
             if destaque:
                 self.texto(s, (x + pad, y + h - 0.6, w - 2 * pad, 0.5), destaque, tam=11, alinhar='c', checar=False)

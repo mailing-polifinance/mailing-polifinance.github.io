@@ -31,12 +31,13 @@ Fatos do grupo estão em `references/conteudo.md` (fundação, missão, visão, 
 
 ## Construção
 API completa com assinaturas: `references/api.md`. Regras visuais (cores, fontes, grade, o que não fazer): `references/estilo.md`. Resumo:
-`capa`, `divisor`, `slide` (kicker+título no mestre), `encerramento`; componentes `cards`, `numeros`, `lista_icones`, `linha_tempo`, `processo`, `organograma`, `resultados`, `equipe`, `logos`, `tabela`, `barras`, `destaque`, `foto_legenda`, `imagem`, `bullets`, `texto`, `fonte`; helpers `grade`, `colunas`, `AREA`, `icone`/`ICONES`.
+`capa`, `divisor`, `slide` (kicker+título no mestre), `encerramento`; componentes `cards`, `numeros`, `lista_icones`, `linha_tempo`, `processo`, `organograma`, `resultados`, `equipe`, `logos`, `logo`, `galeria`, `blocos`, `tabela`, `barras`, `destaque`, `foto_legenda`, `imagem`, `bullets`, `texto`, `fonte`; helpers `grade`, `colunas`, `AREA`, `icone`/`ICONES`.
 Imagens do usuário (fotos, logos de parceiros) entram com `imagem`/`equipe`/`logos`; sem arquivo a função desenha placeholder cinza e avisa — liste-os na entrega.
+**Dimensões, alinhamento e logos** têm regras próprias em `estilo.md` (seções homônimas) — leia antes de montar slides com fotos ou logos. Em resumo: nada de metade do slide vazia; vizinhos com mesma altura; artes com texto em `modo='conter'`; logos sempre via `logos`/`logo` (limpeza + peso visual), extraídos da imagem embutida do PDF/PPT de origem quando não houver arquivo oficial.
 
 ## QA obrigatório (não entregue sem)
 1. `d.save()` imprime **AVISO** (título longo, texto estourando, medalhas que não cabem, placeholder) → corrija e regenere.
 2. Fontes do preview: instale Montserrat da skill (`mkdir -p ~/.fonts && cp assets/fonts/*.ttf ~/.fonts && fc-cache -f`). Tenorite não existe no Linux; o LibreOffice usa substituta parecida — no PowerPoint do usuário fica certo.
-3. Renderize e **olhe cada slide**: `python <skill pptx>/scripts/office/soffice.py --headless --convert-to pdf deck.pptx && pdftoppm -jpeg -r 55 deck.pdf s` → monte folha de contato 3×3 com PIL e veja. Procure: título em 2 linhas, texto cortado, sobreposição, card com vazio grande, número sem unidade, `[TBD]`.
+3. Renderize e **olhe cada slide**: `python <skill pptx>/scripts/office/soffice.py --headless --convert-to pdf deck.pptx && pdftoppm -jpeg -r 55 deck.pdf s` → monte folha de contato 3×3 com PIL e veja. Procure: título em 2 linhas, texto cortado, sobreposição, card com vazio grande, número sem unidade, `[TBD]`, logo pixelado/com fundo branco/desproporcional, blocos vizinhos desalinhados.
 4. `python <skill pptx>/scripts/office/validate.py deck.pptx` (modo base: `--original deck_dele.pptx`).
 5. Entregue o .pptx + lista curta: `[TBD]`, placeholders de imagem, dados a confirmar.

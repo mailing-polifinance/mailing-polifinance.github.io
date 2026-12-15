@@ -32,6 +32,21 @@ Título 32 negrito (placeholder) · cabeçalho de card 16–18 negrito · corpo 
 - Blocos em cinza-claro `F2F2F2`, cantos retos, sem borda, sem sombra.
 - Separação por espaço em branco e linhas finas cinza; gaps de 0,3in.
 
+## Dimensões e alinhamento
+- Use a área inteira: componentes sem `box` já se centram em `AREA`; com 1 componente só, não o deixe colado no topo com metade do slide vazia — dê `texto` aos chevrons/marcos, aumente `cols`/fontes ou some um `destaque`/foto ao lado.
+- Elementos vizinhos dividem topo e base: blocos lado a lado com mesma altura (`blocos`), foto ao lado de lista com a mesma altura da lista, grids pela mesma `grade`.
+- Deixe `cards` escolher a fonte (não passe `tam_*`); se `save()` avisar estouro, encurte o texto antes de reduzir a fonte. Mínimo 13pt em card.
+- Imagens com texto (posts, artes, prints de jornal): `modo='conter'`, nunca cortadas. Fotos de pessoas/eventos: `cobrir`.
+- Legendas centradas sob a imagem, cinza 11pt; nunca flutuando longe dela.
+
+## Logos (o que mais denuncia deck amador)
+1. **Fonte**: arquivo oficial do usuário (PNG/SVG com transparência) > imagem **embutida** no PDF/PPT de origem (`page.get_images()` → `doc.extract_image(xref)` + `smask` para a transparência) > recorte renderizado a ≥300 dpi. Nunca print de tela em baixa resolução.
+2. **Sempre** por `logos`/`logo`/`logo_limpo`: removem fundo branco, aparam bordas e normalizam o tamanho. Logo pensado para fundo escuro (branco) → `escurecer_branco=True`, ou use a versão escura.
+3. **Peso visual igual**, não altura igual: logo largo (wordmark) fica mais baixo, logo quadrado (símbolo) mais alto. A normalização já faz isso — não force `area` diferente por logo.
+4. Parede **sem moldura** em fundo branco; para separar grupos (portfólio × pipeline) use `fundo=FUNDO` e um título curto acima de cada painel.
+5. Cores originais dos logos de terceiros são permitidas (únicas cores do deck); nada de recolorir, esticar, sombra ou contorno.
+6. Confira a folha de contato com zoom nos logos: nenhum pixelado, com caixa branca visível, cortado ou muito menor que os vizinhos.
+
 ## Não fazer
 - Título em 2 linhas (≤ 40 caracteres) ou título terminado em ponto.
 - Barras/faixas coloridas, sublinhado sob título, sombras, gradientes, bordas tracejadas (eram do Onboarding antigo).
