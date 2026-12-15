@@ -136,6 +136,8 @@ class Deck:
         self.prs = Presentation(base or MASTER)
         self._n_inicial = len(self.prs.slides)
         self.avisos = []
+        self._ancora = None
+        self._novos = []   # (sldId, âncora)
         self._lay_conteudo = self._layout('Title and Content')
         self._lay_branco = self._layout('Blank')
         if periodo:
@@ -162,7 +164,14 @@ class Deck:
         warnings.warn(msg)
 
     def _novo(self, layout):
-        return self.prs.slides.add_slide(layout)
+        sl = self.prs.slides.add_slide(layout)
+        self._novos.append((self.prs.slides._sldIdLst[-1], self._ancora))
+        return sl
+
+    def depois_de(self, n):
+        """Modo base: os próximos slides criados entram logo após o slide n do deck ORIGINAL
+        (numeração 1-based do arquivo aberto; 0 = antes do primeiro). None = no fim."""
+        self._ancora = n
 
     # ------------------------------------------------------------ primitivas
     def texto(self, s, box, conteudo, tam=14, cor=TEXTO, negrito=False, italico=False, alinhar='l',
@@ -788,7 +797,19 @@ class Deck:
     # ------------------------------------------------------------ salvar
     def save(self, caminho, after=None):
         """Salva. Com base= e after=N, os slides novos entram logo após o slide N do deck original."""
-        if after is not None:
+        if any(a is not None for _, a in self._novos):
+            lst = self.prs.slides._sldIdLst
+            orig = list(lst)[:self._n_inicial]
+            ordem = [el for el, a in self._novos if a == 0]
+            for k, el in enumerate(orig, 1):
+                ordem.append(el)
+                ordem += [e for e, a in self._novos if a == k]
+            ordem += [e for e, a in self._novos if a is None or a > len(orig)]
+            for el in list(lst):
+                lst.remove(el)
+            for el in ordem:
+                lst.append(el)
+        elif after is not None:
             lst = self.prs.slides._sldIdLst
             ids = list(lst)
             novos = ids[self._n_inicial:]

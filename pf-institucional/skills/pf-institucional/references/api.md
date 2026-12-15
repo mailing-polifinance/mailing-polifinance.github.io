@@ -8,6 +8,7 @@ Unidades em polegadas. Slide 13,333 × 7,5. `box = (x, y, w, h)`.
 |---|---|
 | `Deck(periodo=None, base=None)` | Novo deck do mestre; `periodo='2027.2'` troca o rodapé. `base='x.pptx'` abre deck existente (precisa usar este mestre). |
 | `d.save(caminho, after=None)` | Salva; com `base` + `after=N` os slides novos vão para depois do slide N. Imprime avisos. |
+| `d.depois_de(n)` | Com `base`: os próximos slides criados entram depois do slide original n (0 = antes do primeiro, `None` = no fim). Pode ser chamado várias vezes para espalhar slides novos pelo deck. |
 | `d.avisos` | Lista de avisos acumulados. |
 
 ## Slides-base
