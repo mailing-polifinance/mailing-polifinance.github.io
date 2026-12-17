@@ -24,6 +24,10 @@ Adapte ao público: patrocinador quer alcance, eventos e contrapartidas; escola 
 - **Título = mensagem**, 1 linha, **≤ 40 caracteres** (o placeholder tem ~9,7in a 32pt; título longo quebra com recuo feio). Kicker = nome da seção (ex.: "Atuação Externa: Eventos").
 - Um slide, uma mensagem; alterne componentes (cards, números, lista com ícones, linha do tempo, processo, organograma, medalhas, tabela, gráfico, fotos, logos). Não use o mesmo componente em 3 slides seguidos.
 - Português, tom institucional, sem gírias internas.
+- **Enxuto e visual** (o que o PF corta na revisão): um deck de onboarding fica em ~60 slides, não 90. Junte o que é do mesmo assunto (Board = fotos + cargo + atribuições num slide; trilha acadêmica = cronograma + calendário, sem um slide por leitura/módulo), corte slides de "visão geral" redundantes e listas que repetem o slide anterior. Eventos e competições = **fotos grandes** com legenda curta, quase sem texto.
+- Destaque 2–4 **palavras-chave em negrito** por bloco de texto (`**trecho**`), nunca frases inteiras.
+- Chamadas à ação (forms, prazos) em `destaque(..., numero=1)` — numeradas em ordem ao longo do deck.
+- Datas e nomes do semestre: use só os do usuário/documentos; estimativa vira `[TBD]` em vez de chute.
 
 ## Conteúdo (não invente)
 Fatos do grupo estão em `references/conteudo.md` (fundação, missão, visão, valores, focos, eventos, palestrantes, resultados de competições, clube, estrutura, parceiros) — **leia antes de escrever texto**. Dado que não está lá nem veio do usuário: `[TBD]` e liste no fim. Nomes/fotos de membros só se o usuário fornecer (ou se estiverem no deck dele). Números com unidade e período.

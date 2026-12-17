@@ -26,10 +26,13 @@ Não introduza cores de marca nem o azul-marinho do Onboarding 2026.2. Cor só n
 ## Tipografia nos slides brancos (Tenorite)
 Título 32 negrito (placeholder) · cabeçalho de card 16–18 negrito · corpo 13–16 · legendas/rodapé 11–12 · fonte 9 itálico · números-chave 36–40 negrito. Nunca abaixo de 11pt (exceto fonte).
 
-## Motivos visuais
-- Fotos sempre com **contorno preto fino** (0,75pt), cantos retos — como Board/Senior do Unboarding.
-- Ícones monocromáticos brancos em **círculo preto**.
-- Blocos em cinza-claro `F2F2F2`, cantos retos, sem borda, sem sombra.
+## Motivos visuais (aprovados pelo PF na revisão do Unboarding 2027.1)
+- **Blocos arredondados com contorno**: todo card, painel, caixa de texto sob marco/etapa e caixa de destaque é retângulo de **cantos arredondados** (raio padrão do PowerPoint, até ~0,4in), fundo `F2F2F2` e **contorno preto 1pt** (`d.bloco`). Destaque = mesmo formato em preto, sem contorno. Exceções: faixas largas de medalhas e tabelas (retas).
+- **Sombra dura** nas fotos, artes e prints: preta, sem desfoque, deslocada 45° para baixo/direita — 6pt em fotos/artes, 3pt em cartões de logo (`d.sombra`; `imagem` já aplica). Fotos de pessoas (Board/Seniors/Time) só com contorno, sem sombra.
+- **Trilho preto**: faixa preta horizontal atrás de uma fileira de cards ou fotos, começando no meio do 1º item e sangrando na borda direita, com ~60–65% da altura dos itens (`cards(..., trilho=True)`, `galeria(..., trilho=True)`, `d.trilho`). Use em slides de 1 fileira (quem somos, atividades, acompanhamento, fotos de evento); no máximo ~1 em cada 3 slides para não virar ruído.
+- **Selo numerado**: círculo preto com número branco acima de uma chamada à ação (`destaque(..., numero=n)`).
+- Ícones monocromáticos brancos em **círculo preto**; um ícone grande ilustrativo (capelo, Drive, escudo, "!") pode ocupar o espaço vazio ao lado de um bloco.
+- Fotos e artes **grandes**: ocupe a área; 2–3 fotos por fileira, no máximo 5 artes por fileira.
 - Separação por espaço em branco e linhas finas cinza; gaps de 0,3in.
 
 ## Dimensões e alinhamento
@@ -49,7 +52,8 @@ Título 32 negrito (placeholder) · cabeçalho de card 16–18 negrito · corpo 
 
 ## Não fazer
 - Título em 2 linhas (≤ 40 caracteres) ou título terminado em ponto.
-- Barras/faixas coloridas, sublinhado sob título, sombras, gradientes, bordas tracejadas (eram do Onboarding antigo).
+- Barras/faixas coloridas, sublinhado sob título, sombras com desfoque, gradientes (eram do Onboarding antigo). A única sombra é a dura, e a única faixa é o trilho preto.
+- Texto que encosta ou passa da borda do bloco arredondado (os cantos comem ~0,15in): mantenha 0,25in de respiro interno. Rótulos curtos (datas "06/05") nunca em círculo menor que o texto — use bloco ou aumente o círculo.
 - Texto centralizado em parágrafos longos (centralize só números, rótulos curtos e textos de divisores).
 - Conteúdo sobre a onda (x < 1,0in) ou abaixo de y = 6,85in.
 - Conteúdo interno do grupo em deck externo (ver `conteudo.md`).

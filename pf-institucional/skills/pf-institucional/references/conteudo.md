@@ -19,12 +19,13 @@ Fonte: Onboarding 2026.2 e Unboarding 2027.1 do grupo. Números com data; confir
 - **Tagline do rodapé:** Acadêmico | Research | Financeiro (as três diretorias).
 
 ## Focos e formação
-- **Principais focos:** Análise de Empresas no centro de Asset Management, Investment Banking, Equity Research e Private Equity.
+- **Principais focos:** Análise de Empresas no centro de Asset Management, Investment Banking, Equity Research, Private Equity e **Special Situations**.
 - **Base técnica:** Matemática Financeira, Contabilidade, Estratégia, Finanças Corporativas, Valuation.
-- **Principais atividades:** Atividades Acadêmicas, Competições, Eventos, Atividades Extras.
+- **Principais atividades:** Atividades Acadêmicas, Competições (CFA, LTS, Constellation, igc, BTG, Opportunity e outras), Eventos e **Clube & Parcerias** (clube de investimentos, parcerias, Book Club).
 - **Trilha acadêmica dos novos membros (Junior Associates):** 5 módulos — M1 Investimentos (Introdução ao Mercado, Renda Fixa, Renda Variável); M2 Matemática Financeira (Juros, Fluxos de Caixa, Aplicações); M3 Contabilidade (BP, DRE, DFC); M4 Valuation – DCF (CAPM, FCFF, FCFE); M5 Valuation – Múltiplos. 13 aulas de ~2h30, aulas de aprofundamento, trabalhos práticos, provas e prova oral (simulação de entrevista). Mais: curso de Excel, leitura de cartas de gestores (Dynamo, Atmos, GQG, Howard Marks) e livros (ex.: *Competition Demystified*, *Sonho Grande*).
-- **Research:** Case de Férias (análise setorial e competitiva, primeiro contato com formato de competição, com tutor sênior), Treinamento de Research (análise setorial, empresarial, financeira e modelo; aulas teóricas e práticas aos fins de semana) e **Desafio PF** (relatório de uma empresa real — edições com GPS e Nubank).
-- **Células de estudo:** M&A, Private Equity, Special Situations (cases de cada área); Book Club (ciclos de 2 meses com encontro presencial e presença de alumni).
+- **Research:** Case de Férias (análise qualitativa + modelo, primeiro contato com formato de competição, com tutor sênior; empresas mudam a cada semestre — 2027.1: Alpargatas, C&A e Vulcabras), Treinamento de Research (análise setorial, empresarial, financeira e modelo; aulas teóricas e práticas aos fins de semana) e **Desafio PF** (relatório de uma empresa real — edições com GPS e Nubank).
+- **Parcerias (células de estudo, desde 2026):** cases reais com casas parceiras — M&A com a igc (case Eaton adquire AMSC) e Private Equity com a Lazuli Partners (case CIMED; apresentação final com Piero Minardi). Foco e dedicação total dos membros na parceria.
+- **Book Club:** ciclos de 2 meses de leitura com acompanhamento externo; livros já lidos: *The Outsiders*, *Engines That Move Markets*, *Financial Shenanigans*.
 - **Outros projetos de formação:** English Sessions (encontros semanais com professor) e Simulado GMAT.
 - **Trajetória do membro:** Processo Seletivo → Junior Associate (6 meses de amadurecimento: Acadêmico, Case de Férias, Excel, leituras, oratória, mentoria, Desafio PF, células operacionais) → Senior Associate → Diretoria/Board.
 
@@ -38,10 +39,11 @@ Fonte: Onboarding 2026.2 e Unboarding 2027.1 do grupo. Números com data; confir
 ## Atuação externa (eventos e projetos)
 - **Curso de Introdução ao Mercado Financeiro:** principal vínculo do PF com a Poli; aberto à comunidade; formato híbrido; aulas expositivas com exercícios dadas por duplas/trios de membros.
 - **Finance Talk:** feira de recrutamento organizada pelo PF para trazer o mercado financeiro ao universo acadêmico.
-- **Poli Finance Convida:** grandes eventos para a comunidade politécnica e interessados, com grandes nomes do mercado. Já palestraram: José Olympio Pereira, Roberto Setúbal, Luís Stuhlberger, Candido Bracher, Ilan Goldfajn, João Braga, João Amoêdo, Florian Bartunek, Alessandro Zema, Zeina Latif, Andrea Pinheiro, Rubens Ometto; e também Aswath Damodaran (valuation de empresas de crescimento), Sergio Rial, Roberto Sallouti. Edições recentes (2022–2026.1) com executivos de BTG Pactual, Morgan Stanley, Citi, Dynamo, Advent, Guepardo, entre outros — confirme nomes com o usuário antes de citar.
+- **Poli Finance Convida:** grandes eventos para a comunidade politécnica e interessados, com grandes nomes do mercado. Já palestraram: José Olympio Pereira, Roberto Setúbal, Luís Stuhlberger, Candido Bracher, Ilan Goldfajn, João Braga, João Amoêdo, Florian Bartunek, Alessandro Zema, Zeina Latif, Andrea Pinheiro, Rubens Ometto; e também Aswath Damodaran (valuation de empresas de crescimento), Sergio Rial, Roberto Sallouti. Edições 2024–2026 com executivos de BTG Pactual, Citi, Dynamo, BNDES, Advent, Guepardo, Lazuli, Constellation e Galapagos, entre outros (artes oficiais "Poli Finance Convida" — use as artes, não reescreva nomes) — confirme nomes com o usuário antes de citar.
 - **Politécnicas no Mercado (PnM):** treinamento e aproximação ao mercado financeiro para alunas da Poli, desmistificando a imagem majoritariamente masculina do PF e do mercado. Edição com **40 participantes de 10 engenharias**; estrutura de 3 aulas (introdução ao mercado, acadêmico, research) + 4 in-companies.
-- **PF vai às Escolas:** visitas a escolas para conversar sobre mercado financeiro.
-- **In-Companies abertos:** apresentações de bancos e gestoras (temas: Investment Banking, Private Equity, Asset Management).
+- **PF vai às Escolas:** visitas a escolas para conversar sobre mercado financeiro (slide = galeria de fotos das visitas).
+- **PnM — visitas recentes:** BNP Paribas, SPX Capital e Advent International.
+- **In-Companies abertos (Open Sessions):** casas renomadas apresentando áreas como Investment Banking, Private Equity e Asset Management — edições recentes com BTG Pactual (IB), XP (IB), Advent (PE) e BlackRock (Asset).
 - **Financial Meeting:** evento de grande porte em auditório (edições 2025.2 e 2026.1).
 - Eventos com Warburg Pincus e Velt Partners, entre outros.
 
@@ -57,7 +59,7 @@ Fonte: Onboarding 2026.2 e Unboarding 2027.1 do grupo. Números com data; confir
 Totais derivados (2017–2025): **33 pódios** (1º–3º) e **14 vitórias** nas 5 competições acima (sem contar o título das Américas). Recalcule se o usuário trouxer resultados novos.
 
 ## Clube de investimentos
-Clube de Investimento do Poli Finance, com apoio de parceiros do mercado: aplicação prática, aprendizado dos riscos reais e discussões recorrentes de investimento; **R$ 300 mil investidos** (dado do onboarding 2026.2 — confirme). Portfólio, acompanhamento e pipeline de empresas listadas.
+Clube de Investimento do Poli Finance, com apoio de parceiros do mercado: aplicação prática, aprendizado dos riscos reais e discussões recorrentes de investimento; **R$ 300 mil investidos** (dado do onboarding 2026.2 — confirme). Parceiros: B3, Constellation, Nova Futura (e Aster Capital na criação). Discussões recorrentes: deep dives, reuniões de portfólio e recaps de teses. Portfólio, acompanhamento e pipeline de empresas listadas. Posições e performance do clube só se o usuário pedir.
 
 ## Parceiros e empresas que já estiveram com o PF (in-companies, eventos, competições)
 Patria, Constellation, Bradesco BBI, Lumina, Aster Capital, General Atlantic, igc, BTG Pactual, J.P. Morgan, Fortezza, Lazard, Alaska, Verde, Brasil Capital, Bank of America, Guepardo, Indie Capital, Goldman Sachs, Brookfield, LTS Investments, Warburg Pincus, Velt Partners, Santander, Citi, Morgan Stanley, Dynamo, Advent.

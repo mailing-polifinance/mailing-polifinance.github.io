@@ -309,6 +309,52 @@ class Deck:
             r.text_frame.text = ''
         return r
 
+    @staticmethod
+    def sombra(shape, dist=6):
+        """Sombra dura do padrão PF: deslocada 45° para baixo/direita, preta, sem desfoque (dist em pt).
+        Fotos/artes 5–6pt; cartões de logo 3pt."""
+        from lxml import etree
+        from pptx.oxml.ns import qn
+        spPr = shape._element.spPr
+        for e in spPr.findall(qn('a:effectLst')):
+            spPr.remove(e)
+        eff = etree.SubElement(spPr, qn('a:effectLst'))
+        sh = etree.SubElement(eff, qn('a:outerShdw'), dist=str(int(dist * 12700)), dir='2700000', algn='tl',
+                              rotWithShape='0')
+        etree.SubElement(sh, qn('a:prstClr'), val='black')
+        # effectLst precisa vir depois de ln: reordena
+        ln = spPr.find(qn('a:ln'))
+        if ln is not None and list(spPr).index(eff) < list(spPr).index(ln):
+            spPr.remove(eff); ln.addnext(eff)
+        return shape
+
+    def bloco(self, s, box, preenchimento=FUNDO, contorno=True, sombra=0, raio=None):
+        """Bloco padrão PF: retângulo de cantos arredondados, cinza-claro, contorno preto fino (1pt).
+        Base de cards, painéis, caixas de texto sob marcos e cartões de logo. sombra=pt (0 = sem).
+        raio: fração do lado menor; padrão = o do PowerPoint (0,167) limitado a 0,4in de raio."""
+        r = self.retangulo(s, box, preenchimento=preenchimento, borda=PRETO if contorno else None, espessura=1,
+                           forma=MSO_SHAPE.ROUNDED_RECTANGLE)
+        x, y, w, h = box
+        r.adjustments[0] = raio if raio is not None else min(0.167, 0.4 / max(min(w, h), 0.01))
+        if sombra:
+            self.sombra(r, sombra)
+        return r
+
+    def trilho(self, s, y, h, x0):
+        """Faixa preta atrás de uma fileira de cards/fotos, de x0 até sangrar na borda direita do slide.
+        Vai para o fundo da pilha. Use y/h = centro da fileira com ~65% da altura dos itens; x0 = meio do 1º item."""
+        r = self.retangulo(s, (x0, y, SLIDE_W - x0 + 0.01, h), preenchimento=PRETO, nome='Trilho')
+        tree = s.shapes._spTree
+        tree.remove(r._element)
+        tree.insert(2, r._element)
+        return r
+
+    def selo(self, s, numero, cx, cy, d=0.42, tam=13):
+        """Círculo preto com número branco (tarefas numeradas: '1', '2'…), centrado em (cx, cy)."""
+        self.retangulo(s, (cx - d / 2, cy - d / 2, d, d), preenchimento=PRETO, forma=MSO_SHAPE.OVAL)
+        self.texto(s, (cx - d / 2 - 0.1, cy - d / 2, d + 0.2, d), str(numero), tam=tam, negrito=True, cor=BRANCO,
+                   alinhar='c', ancora='m', checar=False)
+
     def linha(self, s, x1, y1, x2, y2, cor=PRETO, espessura=1.5, tracejada=False):
         c = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y1), Inches(x2), Inches(y2))
         c.line.color.rgb = _rgb(cor)
@@ -317,9 +363,10 @@ class Deck:
             c.line.dash_style = 4  # dash
         return c
 
-    def imagem(self, s, caminho, box, borda=True, modo='cobrir', nome=None):
+    def imagem(self, s, caminho, box, borda=True, modo='cobrir', nome=None, sombra=None):
         """Imagem dentro de box. modo='cobrir' (recorta p/ preencher) ou 'conter' (encaixa inteira).
-        borda=True: contorno preto fino, como as fotos do mestre. Sem arquivo → placeholder cinza."""
+        borda=True: contorno preto fino + sombra dura de 6pt (padrão PF para fotos e artes); sombra=0 tira a
+        sombra (fotos de pessoas, ícones). Sem arquivo → placeholder cinza."""
         x, y, w, h = box
         if not caminho or not os.path.exists(caminho):
             r = self.retangulo(s, box, preenchimento=FUNDO, borda=CINZA_MEDIO, espessura=0.75)
@@ -347,6 +394,9 @@ class Deck:
         if borda:
             pic.line.color.rgb = _rgb(PRETO)
             pic.line.width = Pt(0.75)
+        sombra = (6 if borda else 0) if sombra is None else sombra
+        if sombra:
+            self.sombra(pic, sombra)
         if nome:
             pic.name = nome
         return pic
@@ -362,12 +412,19 @@ class Deck:
         lx = x + {'c': (w - lw) / 2, 'l': 0, 'r': w - lw}[alinhar]
         return s.shapes.add_picture(limpo, Inches(lx), Inches(y + (h - lh) / 2), Inches(lw), Inches(lh))
 
-    def galeria(self, s, itens, cols, box=AREA, gap=0.25, borda=True, modo='conter', leg_h=0.32):
+    def galeria(self, s, itens, cols, box=AREA, gap=0.25, borda=True, modo='conter', leg_h=0.32, trilho=False):
         """Grade de imagens. itens: caminho ou (caminho, legenda|None). Em 'conter' a imagem inteira aparece,
-        a legenda cola embaixo dela e o conjunto fica centrado na célula; em 'cobrir' a célula é preenchida."""
+        a legenda cola embaixo dela e o conjunto fica centrado na célula; em 'cobrir' a célula é preenchida.
+        trilho=True: faixa preta atrás de cada fileira (padrão PF para fileiras de fotos de evento)."""
         from PIL import Image
         itens = [(it, None) if isinstance(it, str) else it for it in itens]
-        for (img, leg), (x, y, w, h) in zip(itens, grade(len(itens), cols, box, gap)):
+        celulas = grade(len(itens), cols, box, gap)
+        if trilho:
+            for r0 in range(0, len(celulas), cols):
+                x, y, w, h = celulas[r0]
+                lh = leg_h if any(l for _, l in itens[r0:r0 + cols]) else 0
+                self.trilho(s, y + (h - lh) * 0.2, (h - lh) * 0.6, x + w * 0.5)
+        for (img, leg), (x, y, w, h) in zip(itens, celulas):
             lh = leg_h if leg else 0
             if modo == 'conter' and img and os.path.exists(img):
                 with Image.open(img) as im:
@@ -393,7 +450,7 @@ class Deck:
         hh = min(min(b[3] for b in boxes), max(precisa(b, it) for b, (_, it) in zip(boxes, specs)) + 0.2)
         y0 = boxes[0][1] + (boxes[0][3] - hh) / 2
         for (x, _, w, _), (tit, itens) in zip(boxes, specs):
-            self.retangulo(s, (x, y0, w, hh), preenchimento=FUNDO)
+            self.bloco(s, (x, y0, w, hh))
             self.texto(s, (x + 0.3, y0 + 0.25, w - 0.6, 0.4), tit, tam=tam_titulo, negrito=True, cor=PRETO)
             self.texto(s, (x + 0.3, y0 + 0.8, w - 0.6, hh - 1.0), itens, tam=tam, bullets=True, espaco=6)
         return y0, hh
@@ -536,11 +593,12 @@ class Deck:
     def bullets(self, s, itens, box=AREA, tam=16, cor=TEXTO):
         return self.texto(s, box, list(itens), tam=tam, cor=cor, bullets=True, espaco=8, entrelinha=1.1)
 
-    def cards(self, s, itens, cols=None, box=AREA, gap=0.3, tam_titulo=None, tam_texto=None, altura=None):
+    def cards(self, s, itens, cols=None, box=AREA, gap=0.3, tam_titulo=None, tam_texto=None, altura=None, trilho=False):
         """Cards em grade (fundo cinza-claro). itens: dict(titulo, texto=None, icone=None, numero=None).
         Ícone branco em círculo preto no topo, ou um número grande se 'numero'. A altura segue o conteúdo
         (mín. 60% da área) e o bloco fica centrado verticalmente em box; altura= força um valor.
-        Sem tam_titulo/tam_texto, a fonte cresce até o maior tamanho que cabe (sem quebrar palavras)."""
+        Sem tam_titulo/tam_texto, a fonte cresce até o maior tamanho que cabe (sem quebrar palavras).
+        Cards = blocos arredondados com contorno preto. trilho=True (1 fileira): faixa preta atrás dos cards."""
         n = len(itens)
         cols = cols or (n if n <= 4 else (3 if n in (5, 6, 9) else 4))
         rows = (n + cols - 1) // cols
@@ -578,10 +636,13 @@ class Deck:
         ch = altura or min(disp, max(precisa + 0.35, disp * 0.6))
         tot = rows * ch + (rows - 1) * gap
         y0 = y + (h - tot) / 2 if altura is None else y
+        if trilho:
+            for r in range(rows):
+                self.trilho(s, y0 + r * (ch + gap) + ch * 0.18, ch * 0.64, x + cw * 0.75)
         for i, it in enumerate(itens):
             r, c = divmod(i, cols)
             cx, cy0 = x + c * (cw + gap), y0 + r * (ch + gap)
-            self.retangulo(s, (cx, cy0, cw, ch), preenchimento=FUNDO)
+            self.bloco(s, (cx, cy0, cw, ch))
             cy = cy0 + pad
             if it.get('icone'):
                 self.icone_circulo(s, it['icone'], cx + pad, cy, 0.62)
@@ -644,8 +705,13 @@ class Deck:
             self.texto(s, (cx - cw / 2 + 0.1, ly + 0.35, cw - 0.2, 0.5), m['titulo'], tam=18, negrito=True,
                        cor=PRETO, alinhar='c')
             if m.get('texto'):
-                self.texto(s, (cx - cw / 2 + 0.1, ly + 0.95, cw - 0.2, y + h - ly - 0.95), m['texto'],
-                           tam=tam_texto, alinhar='c')
+                tw = cw - 0.5
+                nl = sum(max(1, -(-_largura(p.replace('**', ''), tam_texto) * 1.08 // (tw - 0.3)))
+                         for p in str(m['texto']).split('\n'))
+                bh = min(y + h - ly - 0.95, nl * tam_texto * 1.25 / 72 + 0.35)
+                self.bloco(s, (cx - tw / 2, ly + 0.95, tw, bh))
+                self.texto(s, (cx - tw / 2 + 0.15, ly + 0.95, tw - 0.3, bh), m['texto'],
+                           tam=tam_texto, alinhar='c', ancora='m')
 
     def processo(self, s, etapas, box=None):
         """Fluxo em etapas (chevrons pretos/cinza). etapas: dict(titulo, texto=None)."""
@@ -666,7 +732,7 @@ class Deck:
         com_texto = any(e.get('texto') for e in etapas)
         th = 0
         if com_texto:
-            th = max(sum(max(1, -(-_largura(p, tx) // (cw - 0.4))) for p in str(e.get('texto') or '').split('\n'))
+            th = max(sum(max(1, -(-_largura(p.replace('**', ''), tx) * 1.08 // (cw - 0.5))) for p in str(e.get('texto') or '').split('\n'))
                      for e in etapas) * tx * 1.3 / 72 + 0.1
         bloco = ch + (0.35 + th if com_texto else 0)
         y0 = y + max(0, (h - bloco) / 2) if box is None or h > bloco + 0.2 else y
@@ -679,28 +745,53 @@ class Deck:
             self.texto(s, (fx, y0, fw, ch), e['titulo'], tam=tt, negrito=True, cor=BRANCO,
                        alinhar='c', ancora='m', checar=False)
             if e.get('texto'):
-                self.texto(s, (x + i * cw + 0.2, y0 + ch + 0.35, cw - 0.4, th), e['texto'], tam=tx, alinhar='c')
+                self.bloco(s, (x + i * cw + 0.15, y0 + ch + 0.3, cw - 0.3, th + 0.15), contorno=False)
+                self.texto(s, (x + i * cw + 0.25, y0 + ch + 0.3, cw - 0.5, th + 0.15), e['texto'], tam=tx,
+                           alinhar='c', ancora='m')
 
     def equipe(self, s, pessoas, cols=None, box=AREA, foto_h=None, tam_nome=12):
-        """Grade de fotos 3:4 com contorno preto (padrão Board/Senior do mestre), nome e cargo.
-        pessoas: dict(foto, nome, cargo=None)."""
+        """Grade de fotos 3:4 com contorno preto (padrão Board/Senior do mestre).
+        pessoas: dict(foto, nome, cargo=None, itens=None). Fotos o MAIOR possível na área.
+        Sem 'itens': nome em negrito e cargo itálico cinza abaixo da foto.
+        Com 'itens' (atribuições, ex.: Board): nome acima da foto, cargo em negrito abaixo e bullets curtos
+        — junta "quem é" e "o que faz" num slide só."""
         n = len(pessoas)
         cols = cols or min(n, 5)
         rows = (n + cols - 1) // cols
         x, y, w, h = box
-        legenda = 0.55
-        fh = foto_h or min((h - (rows - 1) * 0.25) / rows - legenda, 2.55)
+        com_itens = any(p.get('itens') for p in pessoas)
+        topo = 0.3 if com_itens else 0
+        if com_itens:
+            ni = max(len(p.get('itens') or []) for p in pessoas)
+            legenda = 0.4 + ni * 0.27 + 0.05
+        else:
+            legenda = 0.55 if any(p.get('cargo') for p in pessoas) else 0.32
+        fh_max = (h - (rows - 1) * 0.25) / rows - legenda - topo
+        fw_max = (w - (cols - 1) * 0.3) / cols
+        fh = foto_h or min(fh_max, fw_max / 0.75, 3.0)
         fw = fh * 0.75
-        gap_x = min(0.45, (w - cols * fw) / max(cols - 1, 1)) if cols > 1 else 0
-        total_w = cols * fw + (cols - 1) * gap_x
-        x0 = x + (w - total_w) / 2
+        col_w = max(fw, min(fw + 0.5, (w - (cols - 1) * 0.2) / cols)) if com_itens else fw
+        gap_x = min(0.45 if not com_itens else 0.3, (w - cols * col_w) / max(cols - 1, 1)) if cols > 1 else 0
+        total_w = cols * col_w + (cols - 1) * gap_x
+        bloco_h = rows * (topo + fh + legenda) + (rows - 1) * 0.25
+        x0, y0 = x + (w - total_w) / 2, y + max(0, (h - bloco_h) / 2)
         for i, p in enumerate(pessoas):
             r, c = divmod(i, cols)
             na_linha = min(cols, n - r * cols)
-            off = (cols - na_linha) * (fw + gap_x) / 2
-            px = x0 + off + c * (fw + gap_x)
-            py = y + r * (fh + legenda + 0.25)
-            self.imagem(s, p.get('foto'), (px, py, fw, fh), borda=True)
+            off = (cols - na_linha) * (col_w + gap_x) / 2
+            cx = x0 + off + c * (col_w + gap_x)
+            px = cx + (col_w - fw) / 2
+            py = y0 + r * (topo + fh + legenda + 0.25) + topo
+            self.imagem(s, p.get('foto'), (px, py, fw, fh), borda=True, sombra=0)
+            if com_itens:
+                self.texto(s, (cx - 0.1, py - topo, col_w + 0.2, topo - 0.03), p['nome'], tam=tam_nome, negrito=True,
+                           cor=PRETO, alinhar='c', ancora='b', checar=False)
+                self.texto(s, (cx - 0.1, py + fh + 0.06, col_w + 0.2, 0.32), p.get('cargo') or '', tam=tam_nome + 2,
+                           negrito=True, cor=PRETO, alinhar='c', checar=False)
+                if p.get('itens'):
+                    self.texto(s, (cx, py + fh + 0.42, col_w, legenda - 0.42), p['itens'], tam=tam_nome - 1,
+                               bullets=True, espaco=2)
+                continue
             self.texto(s, (px - 0.15, py + fh + 0.06, fw + 0.3, 0.25), p['nome'], tam=tam_nome, negrito=True,
                        cor=PRETO, alinhar='c', checar=False)
             if p.get('cargo'):
@@ -711,13 +802,16 @@ class Deck:
         """Parede de logos (parceiros, empresas). imagens: caminhos; ou (caminho, nome) — sem arquivo vira texto.
         Cada logo passa por logo_limpo (sem fundo branco, aparado) e recebe peso visual parecido.
         Padrão sem moldura (parede limpa); moldura=True desenha células com contorno cinza-claro;
-        fundo=FUNDO põe um painel cinza atrás do grupo (útil para separar grupos de logos no mesmo slide)."""
+        moldura='cartao': cada logo num cartão arredondado com contorno e sombra de 3pt (poucos logos de
+        destaque, ex.: empresas do Case de Férias); fundo=FUNDO põe um painel arredondado atrás do grupo."""
         if fundo:
-            self.retangulo(s, box, preenchimento=fundo)
+            self.bloco(s, box, preenchimento=fundo)
             box = (box[0] + 0.15, box[1] + 0.15, box[2] - 0.3, box[3] - 0.3)
         for item, (x, y, w, h) in zip(imagens, grade(len(imagens), cols, box, gap)):
             caminho, nome = (item if isinstance(item, (tuple, list)) else (item, None))
-            if moldura:
+            if moldura == 'cartao':
+                self.bloco(s, (x, y, w, h), sombra=3, raio=0.12)
+            elif moldura:
                 self.retangulo(s, (x, y, w, h), preenchimento=BRANCO, borda=CINZA_CLARO, espessura=0.75)
             if caminho and os.path.exists(caminho):
                 self.logo(s, caminho, (x + 0.1 * w, y + 0.15 * h, 0.8 * w, 0.7 * h), area=area)
@@ -731,7 +825,10 @@ class Deck:
         box largo (>= 6in) → faixa horizontal: nome/logo à esquerda, medalhas à direita (ideal: 1 competição
         por linha, até 5 por slide). box estreito → bloco com nome em cima e medalhas quebrando por ano."""
         x, y, w, h = box
-        self.retangulo(s, box, preenchimento=FUNDO)
+        if w >= 6:
+            self.retangulo(s, box, preenchimento=FUNDO)
+        else:
+            self.bloco(s, box)
         pad = 0.25
         if w >= 6:
             nw = min(3.3, w * 0.3)
@@ -940,10 +1037,13 @@ class Deck:
                            alinhar='c', ancora='m')
                 cx += bw + gap
 
-    def destaque(self, s, texto, box, tam=20, autor=None):
-        """Caixa preta com frase de impacto em branco (citação, missão, mensagem-chave)."""
+    def destaque(self, s, texto, box, tam=20, autor=None, numero=None):
+        """Caixa preta arredondada com frase em branco itálico (mensagem-chave, prazo, chamada à ação).
+        numero=1,2… põe um selo numerado logo acima (tarefas que o leitor precisa cumprir, em ordem)."""
         x, y, w, h = box
-        self.retangulo(s, box, preenchimento=PRETO)
+        self.bloco(s, box, preenchimento=PRETO, contorno=False)
+        if numero is not None:
+            self.selo(s, numero, x + w / 2, y - 0.4)
         th = h - (0.5 if autor else 0) - 0.5
         self.texto(s, (x + 0.4, y + 0.25, w - 0.8, th), texto, tam=tam, cor=BRANCO, italico=True, ancora='m')
         if autor:

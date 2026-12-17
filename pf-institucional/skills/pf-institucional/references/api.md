@@ -24,7 +24,7 @@ Unidades em polegadas. Slide 13,333 × 7,5. `box = (x, y, w, h)`.
 | Chamada | Quando usar |
 |---|---|
 | `subtitulo(s, texto)` | Frase de apoio logo abaixo do título (opcional; então comece os componentes em y≈1,95). |
-| `cards(s, itens, cols=None, box=AREA, tam_titulo=None, tam_texto=None, altura=None)` | 2–8 blocos paralelos. `itens=[dict(icone='missao', titulo='Missão', texto='…')]` ou `numero='33'` no lugar do ícone. Altura automática (mín. 60% da área), centrado no box; sem tamanhos, a fonte cresce até o maior que cabe sem quebrar palavras. |
+| `cards(s, itens, cols=None, box=AREA, tam_titulo=None, tam_texto=None, altura=None, trilho=False)` | 2–8 blocos paralelos. `itens=[dict(icone='missao', titulo='Missão', texto='…')]` ou `numero='33'` no lugar do ícone. Altura automática (mín. 60% da área), centrado no box; sem tamanhos, a fonte cresce até o maior que cabe sem quebrar palavras. Cards são blocos arredondados com contorno; `trilho=True` põe a faixa preta atrás da fileira. |
 | `numeros(s, [(numero, rotulo), …], box=None, tam=40)` | Faixa de 3–5 KPIs; fonte encolhe se o número for largo. Padrão no topo da área com 1,4in de altura. |
 | `lista_icones(s, itens, box=AREA)` | 3–5 linhas ícone + título + texto; ótimo à esquerda com foto à direita (`colunas([1.25, 1])`). |
 | `linha_tempo(s, [dict(data, titulo, texto=None)], box=None)` | 3–6 marcos (história, trajetória do membro, calendário). |
@@ -32,17 +32,21 @@ Unidades em polegadas. Slide 13,333 × 7,5. `box = (x, y, w, h)`.
 | `estrutura(s, linhas, grupos=(), box=AREA, tam=18)` | Estrutura em **faixas de blocos** sem conectores, com grupo tracejado e etiqueta (ex.: Board envolvendo Presidência/VP e Células). Faixa = lista de itens ou `dict(itens, largura=0.72, estilo='preto')`; item = `'Rótulo'`, `('Rótulo', peso)` ou `dict(rotulo, peso, estilo)`. Estilos: `preto`, `grafite`, `medio` (cinza 7F7F7F), `cinza` (F2F2F2), `contorno`. Hierarquia = do escuro (topo) ao claro (base). `grupos=[('Board', 0, 1)]`. |
 | `organograma(s, [['Board'], ['Presidência','Vice-Presidência'], [...]], box=AREA)` | Estrutura por níveis. |
 | `resultados(s, competicao, [(ano, ['1º','3º']), …], box, logo=None, destaque=None)` | Medalhas por ano. box largo (≥6in) = faixa; use `grade(5, 1, gap=0.12)` para 5 competições num slide. box estreito = bloco. |
-| `equipe(s, [dict(foto, nome, cargo)], cols=None, box=AREA)` | Fotos 3:4 com contorno preto (padrão Board/Senior). Até 5 por linha. |
-| `logos(s, imagens, cols=5, box=AREA, gap=0.25, moldura=False, area=0.42, fundo=None)` | Parede de logos; item = caminho ou `(caminho_ou_None, 'Nome')` (sem arquivo vira texto). Cada logo é limpo e recebe **peso visual** parecido (área × proporção × densidade de tinta). Padrão **sem moldura**; `fundo=FUNDO` desenha um painel cinza atrás do grupo (para 2–3 grupos no mesmo slide, cada um com título acima). `area` maior (0,5–0,7) quando há poucos logos em células grandes. |
+| `equipe(s, [dict(foto, nome, cargo, itens=None)], cols=None, box=AREA)` | Fotos 3:4 com contorno preto, o maior possível na área. Com `itens` (atribuições): nome acima da foto, cargo em negrito e bullets abaixo — Board num slide só. Até 5 por linha (7 numa linha de Time). |
+| `bloco(s, box, preenchimento=FUNDO, contorno=True, sombra=0, raio=None)` | Bloco padrão PF (cantos arredondados, contorno preto 1pt). Use para qualquer painel/caixa feito à mão. |
+| `sombra(shape, dist=6)` | Sombra dura PF (preta, sem desfoque, 45°). `imagem` já aplica em fotos com borda. |
+| `trilho(s, y, h, x0)` | Faixa preta atrás de uma fileira, de x0 até a borda direita (vai para o fundo da pilha). |
+| `selo(s, numero, cx, cy, d=0.42)` | Círculo preto numerado. |
+| `logos(s, imagens, cols=5, box=AREA, gap=0.25, moldura=False, area=0.42, fundo=None)` | Parede de logos; item = caminho ou `(caminho_ou_None, 'Nome')` (sem arquivo vira texto). Cada logo é limpo e recebe **peso visual** parecido (área × proporção × densidade de tinta). Padrão **sem moldura**; `moldura='cartao'` põe cada logo num cartão arredondado com sombra de 3pt (2–4 logos de destaque); `fundo=FUNDO` desenha um painel arredondado atrás do grupo (para 2–3 grupos no mesmo slide, cada um com título acima). `area` maior (0,5–0,7) quando há poucos logos em células grandes. |
 | `logo(s, caminho, box, area=0.42, alinhar='c', escurecer_branco=False)` | Um logo isolado: fundo branco vira transparente, bordas aparadas, tamanho normalizado. `escurecer_branco=True` para logos feitos para fundo escuro. |
 | `logo_limpo(caminho, escurecer_branco=False)` | Só a limpeza (devolve PNG em cache). Ao extrair logos de PDF, prefira a imagem embutida (`doc.extract_image(xref)` + `smask`) ao recorte renderizado: vem em resolução nativa e com transparência. |
-| `galeria(s, itens, cols, box=AREA, gap=0.25, borda=True, modo='conter', leg_h=0.32)` | Grade de fotos/artes (posts de evento, capas de livro). Item = caminho ou `(caminho, legenda)`. Em `conter` a imagem aparece inteira, a legenda cola embaixo dela e o conjunto fica centrado na célula — use para artes com texto (não podem ser cortadas). `cobrir` preenche a célula (fotos). |
+| `galeria(s, itens, cols, box=AREA, gap=0.25, borda=True, modo='conter', leg_h=0.32, trilho=False)` | Grade de fotos/artes (posts de evento, capas de livro). Item = caminho ou `(caminho, legenda)`. Em `conter` a imagem aparece inteira, a legenda cola embaixo dela e o conjunto fica centrado na célula — use para artes com texto (não podem ser cortadas). `cobrir` preenche a célula (fotos). `trilho=True` põe a faixa preta atrás de cada fileira. |
 | `blocos(s, boxes, specs, tam=15, tam_titulo=17)` | 2–3 blocos cinza lado a lado (título + bullets) com **a mesma altura**, ajustada ao conteúdo e centrada nos boxes. `specs=[(titulo, [itens])]`. Retorna `(y0, altura)` para alinhar uma foto ou destaque ao lado. |
 | `tabela(s, cabecalho, linhas, box=AREA, larguras=None, tam=13)` | Tabela nativa; 1ª coluna em negrito. |
 | `barras(s, categorias, {serie: valores}, box, destaque=None, formato='0', horizontal=False)` | Gráfico nativo preto/cinza; `destaque=i` pinta a barra i de preto. Deixe o box terminar em y ≤ 6,5 se usar `fonte`. |
-| `destaque(s, texto, box, tam=20, autor=None)` | Caixa preta com frase/citação em branco itálico. |
+| `destaque(s, texto, box, tam=20, autor=None, numero=None)` | Caixa preta arredondada com frase em branco itálico; `numero` põe selo numerado acima (chamadas à ação). |
 | `foto_legenda(s, caminho, box, legenda=None)` | Foto com contorno e legenda. |
-| `imagem(s, caminho, box, borda=True, modo='cobrir'\|'conter')` | Imagem genérica; sem arquivo → placeholder. |
+| `imagem(s, caminho, box, borda=True, modo='cobrir'\|'conter', sombra=None)` | Imagem genérica; com borda ganha sombra dura de 6pt (`sombra=0` tira). Sem arquivo → placeholder. |
 | `bullets(s, itens, box=AREA, tam=16)` / `texto(s, box, conteudo, tam=14, …)` | Texto livre; `**trecho**` vira negrito. |
 | `fonte(s, texto)` | Nota de fonte em y=6,72. |
 | `icone_circulo(s, nome, x, y, d=0.6)` / `retangulo` / `linha` | Primitivas para diagramas manuais. |
