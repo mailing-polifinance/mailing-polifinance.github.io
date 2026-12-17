@@ -31,7 +31,7 @@ Fatos do grupo estão em `references/conteudo.md` (fundação, missão, visão, 
 
 ## Construção
 API completa com assinaturas: `references/api.md`. Regras visuais (cores, fontes, grade, o que não fazer): `references/estilo.md`. Resumo:
-`capa`, `divisor`, `slide` (kicker+título no mestre), `encerramento`; componentes `cards`, `numeros`, `lista_icones`, `linha_tempo`, `processo`, `organograma`, `resultados`, `equipe`, `logos`, `logo`, `galeria`, `blocos`, `tabela`, `barras`, `destaque`, `foto_legenda`, `imagem`, `bullets`, `texto`, `fonte`; helpers `grade`, `colunas`, `AREA`, `icone`/`ICONES`.
+`capa`, `divisor`, `slide` (kicker+título no mestre), `encerramento`; componentes `cards`, `numeros`, `lista_icones`, `linha_tempo`, `processo`, `organograma`, `estrutura`, `resultados`, `equipe`, `logos`, `logo`, `galeria`, `blocos`, `tabela`, `barras`, `destaque`, `foto_legenda`, `imagem`, `bullets`, `texto`, `fonte`; helpers `grade`, `colunas`, `AREA`, `icone`/`ICONES`.
 Imagens do usuário (fotos, logos de parceiros) entram com `imagem`/`equipe`/`logos`; sem arquivo a função desenha placeholder cinza e avisa — liste-os na entrega.
 **Dimensões, alinhamento e logos** têm regras próprias em `estilo.md` (seções homônimas) — leia antes de montar slides com fotos ou logos. Em resumo: nada de metade do slide vazia; vizinhos com mesma altura; artes com texto em `modo='conter'`; logos sempre via `logos`/`logo` (limpeza + peso visual), extraídos da imagem embutida do PDF/PPT de origem quando não houver arquivo oficial.
 

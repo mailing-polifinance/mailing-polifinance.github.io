@@ -878,6 +878,68 @@ class Deck:
                     self.linha(s, c, bus_y, c, by, espessura=1)
             centros_prev = centros
 
+    def estrutura(self, s, linhas, grupos=(), box=AREA, tam=18, gap=0.28):
+        """Estrutura em faixas de blocos (sem conectores), com grupos tracejados e etiqueta — ex.: Board
+        envolvendo Presidência/VP e Células. linhas: lista de faixas, do topo para a base; faixa = lista de
+        itens ou dict(itens=[...], largura=1.0, estilo='cinza'). item = 'Rótulo' | ('Rótulo', peso) |
+        dict(rotulo, peso=1, estilo). estilos: 'preto' (preenchido, texto branco), 'grafite' (cinza escuro,
+        texto branco), 'medio' (cinza 7F7F7F, texto branco), 'cinza' (F2F2F2, texto preto), 'contorno' (branco com borda preta).
+        grupos: [(rotulo, primeira_faixa, ultima_faixa)] — moldura tracejada com etiqueta preta."""
+        cores = {'preto': (PRETO, BRANCO, None), 'grafite': (GRAFITE, BRANCO, None), 'medio': (CINZA, BRANCO, None),
+                 'cinza': (FUNDO, PRETO, None), 'contorno': (BRANCO, PRETO, PRETO)}
+        x, y, w, h = box
+        linhas = [l if isinstance(l, dict) else dict(itens=l) for l in linhas]
+        n = len(linhas)
+        ini = {g[1]: g for g in grupos}
+        fim = {g[2]: g for g in grupos}
+        dentro = lambda i: any(g[1] <= i <= g[2] for g in grupos)
+        topo_g, base_g, pad = 0.45, 0.25, 0.3
+        extra = len(grupos) * (topo_g + base_g)
+        bh = min(1.0, (h - extra - (n - 1) * gap) / n)
+        tot = n * bh + (n - 1) * gap + extra
+        cy = y + (h - tot) / 2
+        ys, gy = [], {}
+        for i in range(n):
+            if i in ini:
+                gy[ini[i][0]] = cy
+                cy += topo_g
+            ys.append(cy)
+            cy += bh
+            if i in fim:
+                cy += base_g
+                gy[fim[i][0]] = (gy[fim[i][0]], cy)
+            cy += gap
+        for rot, a, b in grupos:
+            g0, g1 = gy[rot]
+            r = self.retangulo(s, (x, g0, w, g1 - g0), preenchimento=None, borda=CINZA, espessura=1)
+            r.line.dash_style = 4
+            tw = _largura(rot, tam - 2, True) + 0.5
+            th = 0.42
+            self.retangulo(s, (x + 0.35, g0 - th / 2, tw, th), preenchimento=PRETO)
+            self.texto(s, (x + 0.35, g0 - th / 2, tw, th), rot, tam=tam - 2, negrito=True, cor=BRANCO,
+                       alinhar='c', ancora='m')
+        for i, lin in enumerate(linhas):
+            lx, lw = (x + pad, w - 2 * pad) if dentro(i) else (x, w)
+            lw2 = lw * lin.get('largura', 1.0)
+            lx += (lw - lw2) / 2
+            itens = [dict(rotulo=it) if isinstance(it, str) else
+                     (dict(rotulo=it[0], peso=it[1]) if isinstance(it, (tuple, list)) else it)
+                     for it in lin['itens']]
+            pesos = [it.get('peso', 1) for it in itens]
+            unid = (lw2 - (len(itens) - 1) * gap) / sum(pesos)
+            cx = lx
+            for it, pw in zip(itens, pesos):
+                bw = unid * pw
+                fill, cor, borda = cores[it.get('estilo', lin.get('estilo', 'cinza'))]
+                self.retangulo(s, (cx, ys[i], bw, bh), preenchimento=fill, borda=borda, espessura=1)
+                t = tam
+                while t > 12 and max(_largura(p, t, True) for p in it['rotulo'].split('\n')) > bw - 0.3 \
+                        and len(it['rotulo'].split()) == 1:
+                    t -= 1
+                self.texto(s, (cx + 0.1, ys[i], bw - 0.2, bh), it['rotulo'], tam=t, negrito=True, cor=cor,
+                           alinhar='c', ancora='m')
+                cx += bw + gap
+
     def destaque(self, s, texto, box, tam=20, autor=None):
         """Caixa preta com frase de impacto em branco (citação, missão, mensagem-chave)."""
         x, y, w, h = box

@@ -29,6 +29,7 @@ Unidades em polegadas. Slide 13,333 × 7,5. `box = (x, y, w, h)`.
 | `lista_icones(s, itens, box=AREA)` | 3–5 linhas ícone + título + texto; ótimo à esquerda com foto à direita (`colunas([1.25, 1])`). |
 | `linha_tempo(s, [dict(data, titulo, texto=None)], box=None)` | 3–6 marcos (história, trajetória do membro, calendário). |
 | `processo(s, [dict(titulo, texto=None)], box=None)` | 3–6 etapas em chevrons (formação, processo seletivo, fluxo de evento). Sem box, o bloco fica centrado na área; dê `texto` (datas, descrição) para não sobrar espaço. |
+| `estrutura(s, linhas, grupos=(), box=AREA, tam=18)` | Estrutura em **faixas de blocos** sem conectores, com grupo tracejado e etiqueta (ex.: Board envolvendo Presidência/VP e Células). Faixa = lista de itens ou `dict(itens, largura=0.72, estilo='preto')`; item = `'Rótulo'`, `('Rótulo', peso)` ou `dict(rotulo, peso, estilo)`. Estilos: `preto`, `grafite`, `medio` (cinza 7F7F7F), `cinza` (F2F2F2), `contorno`. Hierarquia = do escuro (topo) ao claro (base). `grupos=[('Board', 0, 1)]`. |
 | `organograma(s, [['Board'], ['Presidência','Vice-Presidência'], [...]], box=AREA)` | Estrutura por níveis. |
 | `resultados(s, competicao, [(ano, ['1º','3º']), …], box, logo=None, destaque=None)` | Medalhas por ano. box largo (≥6in) = faixa; use `grade(5, 1, gap=0.12)` para 5 competições num slide. box estreito = bloco. |
 | `equipe(s, [dict(foto, nome, cargo)], cols=None, box=AREA)` | Fotos 3:4 com contorno preto (padrão Board/Senior). Até 5 por linha. |
