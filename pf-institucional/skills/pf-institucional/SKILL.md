@@ -1,6 +1,6 @@
 ---
 name: pf-institucional
-description: Cria e edita .pptx INSTITUCIONAIS do Poli Finance (sobre o grupo, não um case) no mestre preto e branco do Unboarding 2027.1. Use para apresentação do Poli Finance/PF a empresas, patrocinadores, parceiros, escolas, palestrantes, calouros ou processo seletivo; pitch de parceria; quem somos; eventos (Finance Talk, PF Convida, Curso de Introdução); onboarding/unboarding; ou slides novos num deck com esse mestre. Cases, equity research, valuation e competições: pf-deck.
+description: Cria e edita .pptx INSTITUCIONAIS do Poli Finance (sobre o grupo, não um case) no mestre preto e branco do Unboarding 2027.1. Use para apresentação do Poli Finance/PF a empresas, patrocinadores, parceiros, escolas, palestrantes, calouros ou processo seletivo; pitch de parceria; quem somos; eventos (Finance Talk, PF Convida, Curso de Introdução); onboarding/unboarding; ou slides novos num deck com esse mestre. Cases, equity research, valuation e competições use pf-deck.
 ---
 
 # PF Institucional — decks sobre o Poli Finance
